@@ -85,7 +85,6 @@ class User extends Authenticatable
             ->map(fn ($role) => self::ROLE_LABELS[$role->name] ?? ucwords(str_replace('_', ' ', $role->name)))
             ->join(', ') ?: '—';
     }
-
     public function clinicCode(): string
     {
         return $this->klinik_id ?: 'KSS-01';

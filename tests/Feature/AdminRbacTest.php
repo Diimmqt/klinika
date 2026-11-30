@@ -68,6 +68,10 @@ class AdminRbacTest extends TestCase
 
         $this->assertNotNull($capturedMail);
         $this->assertTrue(Hash::check($capturedMail->initialPassword, $user->password));
+        $renderedHtml = $capturedMail->render();
+        $this->assertStringContainsString('Petugas Baru', $renderedHtml);
+        $this->assertStringContainsString('Pendaftaran', $renderedHtml);
+        $this->assertStringContainsString($capturedMail->initialPassword, $renderedHtml);
 
         $this->post(route('logout'));
 
@@ -76,6 +80,11 @@ class AdminRbacTest extends TestCase
             'password' => $capturedMail->initialPassword,
         ])->assertSessionHasErrors(['email']);
         $this->assertGuest();
+
+        $this->get(route('account.activate', ['user' => $user->id]))
+            ->assertRedirect(route('login'))
+            ->assertSessionHasErrors(['email']);
+        $this->assertFalse($user->fresh()->is_active);
 
         $this->get($capturedMail->activationUrl)
             ->assertRedirect(route('login'))
