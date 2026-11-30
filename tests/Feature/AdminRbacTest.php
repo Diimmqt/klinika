@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Mail\AccountActivationMail;
 use App\Models\User;
 use Database\Seeders\RbacSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -32,20 +35,118 @@ class AdminRbacTest extends TestCase
 
     public function test_can_create_user_with_role_via_invitation(): void
     {
+        Mail::fake();
+
         $response = $this->post(route('admin.users.store'), [
             'name' => 'Petugas Baru',
             'email' => 'petugas@klinika.id',
+            'klinik_id' => 'KSS-01',
             'roles' => ['pendaftaran'],
             'send_invitation' => '1',
         ]);
 
         $user = User::where('email', 'petugas@klinika.id')->first();
         $this->assertNotNull($user);
+        $this->assertEquals('KSS-01', $user->klinik_id);
         $this->assertTrue($user->hasRole('pendaftaran'));
         $this->assertFalse($user->is_active, 'Akun baru menunggu aktivasi, belum aktif');
+        $this->assertNull($user->activated_at);
+        $this->assertNull($user->password_changed_at);
         $response->assertRedirect(route('admin.users.create'));
         $response->assertSessionHas('success');
         $response->assertSessionHas('created_user');
+
+        $capturedMail = null;
+        Mail::assertSent(AccountActivationMail::class, function (AccountActivationMail $mail) use (&$capturedMail) {
+            $capturedMail = $mail;
+
+            return $mail->hasTo('petugas@klinika.id')
+                && $mail->user->name === 'Petugas Baru'
+                && $mail->roleLabel === 'Pendaftaran'
+                && strlen($mail->initialPassword) >= 8;
+        });
+
+        $this->assertNotNull($capturedMail);
+        $this->assertTrue(Hash::check($capturedMail->initialPassword, $user->password));
+
+        $this->post(route('logout'));
+
+        $this->post(route('login'), [
+            'email' => 'petugas@klinika.id',
+            'password' => $capturedMail->initialPassword,
+        ])->assertSessionHasErrors(['email']);
+        $this->assertGuest();
+
+        $this->get($capturedMail->activationUrl)
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('success');
+
+        $user->refresh();
+        $this->assertTrue($user->is_active);
+        $this->assertNotNull($user->activated_at);
+        $this->assertNull($user->password_changed_at);
+
+        $this->post(route('login'), [
+            'email' => 'petugas@klinika.id',
+            'password' => $capturedMail->initialPassword,
+        ])->assertRedirect('/dashboard');
+
+        $this->assertAuthenticatedAs($user);
+        $this->assertNull($user->fresh()->password_changed_at);
+    }
+
+    public function test_users_are_isolated_per_clinic(): void
+    {
+        Mail::fake();
+
+        // Buat & aktifkan akun di Klinik A (KSS-01)
+        $this->post(route('admin.users.store'), [
+            'name' => 'Dokter Klinik A',
+            'email' => 'dokter.a@klinika.id',
+            'klinik_id' => 'KSS-01',
+            'roles' => ['dokter'],
+        ])->assertRedirect(route('admin.users.create'));
+
+        $userKlinikA = User::where('email', 'dokter.a@klinika.id')->firstOrFail();
+        $userKlinikA->update(['is_active' => true, 'activated_at' => now()]);
+
+        // Saat Super Admin beralih mengelola Klinik B (KBS-02), akun Klinik A TIDAK muncul di Klinik B
+        $this->post(route('admin.switch-clinic'), ['klinik_id' => 'KBS-02'])->assertRedirect();
+
+        $this->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertDontSee('Dokter Klinik A')
+            ->assertDontSee('dokter.a@klinika.id');
+
+        // Admin Klinik B juga tidak boleh melihat atau mengedit akun Klinik A
+        $adminKlinikB = User::factory()->create([
+            'name' => 'Admin Klinik B',
+            'email' => 'admin.b@klinika.id',
+            'klinik_id' => 'KBS-02',
+            'is_active' => true,
+            'activated_at' => now(),
+        ]);
+        $adminKlinikB->assignRole('admin_klinik');
+
+        $this->actingAs($adminKlinikB);
+
+        $this->get(route('admin.users.index'))
+            ->assertOk()
+            ->assertSee('Admin Klinik B')
+            ->assertDontSee('Dokter Klinik A');
+
+        $this->get(route('admin.users.show', $userKlinikA))->assertForbidden();
+        $this->get(route('admin.users.edit', $userKlinikA))->assertForbidden();
+
+        // Saat Admin Klinik B membuat user baru, klinik_id otomatis terkunci ke KBS-02
+        $this->post(route('admin.users.store'), [
+            'name' => 'Perawat Klinik B',
+            'email' => 'perawat.b@klinika.id',
+            'klinik_id' => 'KSS-01', // mencoba paksa klinik lain -> diabaikan oleh backend
+            'roles' => ['perawat'],
+        ])->assertRedirect(route('admin.users.create'));
+
+        $this->assertEquals('KBS-02', User::where('email', 'perawat.b@klinika.id')->value('klinik_id'));
     }
 
     public function test_can_render_edit_user_page_with_password_reset_option(): void

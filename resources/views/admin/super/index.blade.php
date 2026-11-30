@@ -16,7 +16,9 @@
     <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div>
             <h2 class="text-xl font-bold" style="color:var(--klinika-text)">Dashboard administrasi</h2>
-            <p class="text-sm klinika-muted mt-0.5">Pantau akun, role, master data, dan aktivitas sistem Klinik Sehat Sentosa &bull; Bandung &bull; KSS-01 dalam satu tampilan.</p>
+            <p class="text-sm klinika-muted mt-0.5">
+                Pantau akun, role, master data, dan aktivitas sistem {{ ($activeClinicInfo['name'] ?? 'Klinik Sehat Sentosa') }} &bull; {{ ($activeClinicInfo['city'] ?? 'Bandung') }} &bull; {{ $activeKlinik ?? 'KSS-01' }} dalam satu tampilan.
+            </p>
         </div>
         <a href="{{ route('admin.users.index') }}"
            class="px-4 py-2 rounded-lg klinika-primary text-white text-sm font-semibold hover:opacity-90 transition-opacity shrink-0 text-center">

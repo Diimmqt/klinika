@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\SuperAdminController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\Auth\ActivateAccountController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CashierController;
 use App\Http\Controllers\DashboardController;
@@ -19,6 +20,7 @@ use App\Http\Controllers\VisitController;
 use Illuminate\Support\Facades\Route;
 
 // ── Auth ─────────────────────────────────────────────────────
+Route::get('/activate-account/{user}', ActivateAccountController::class)->name('account.activate');
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login']);
 Route::match(['get', 'post'], '/logout', [LoginController::class, 'logout'])->name('logout');
@@ -74,6 +76,7 @@ Route::middleware('auth')->group(function () {
 
     Route::prefix('admin')->name('admin.')->middleware('role:super_admin|admin_klinik')->group(function () {
         Route::get('/', [SuperAdminController::class, 'index'])->name('dashboard');
+        Route::post('/switch-clinic', [UserController::class, 'switchClinic'])->name('switch-clinic');
         Route::get('/operasional', [AdminKlinikController::class, 'operasional'])->name('operasional');
         Route::get('/master/jadwal-dokter', [AdminKlinikController::class, 'jadwalDokter'])->name('master.jadwal-dokter');
         Route::post('/master/jadwal-dokter', [AdminKlinikController::class, 'updateJadwalDokter'])->name('master.jadwal-dokter.update');

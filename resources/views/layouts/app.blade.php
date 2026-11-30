@@ -54,9 +54,29 @@
             </div>
         </div>
 
+        @php
+            $activeClinicCode = \App\Models\User::activeClinicCode();
+            $activeClinicInfo = \App\Models\User::CLINICS[$activeClinicCode] ?? \App\Models\User::CLINICS['KSS-01'];
+        @endphp
         <div class="px-4 py-3 border-b klinika-border">
-            <p class="text-xs klinika-muted truncate">Klinik Sehat Sentosa</p>
-            <p class="text-xs font-semibold" style="color:var(--klinika-text)">Bandung • KSS-01</p>
+            @if(auth()->check() && auth()->user()->hasRole('super_admin'))
+                <form method="POST" action="{{ route('admin.switch-clinic') }}" class="space-y-1">
+                    @csrf
+                    <label for="sidebar-clinic-switcher" class="block text-[10px] font-semibold uppercase tracking-wider klinika-muted">Kelola Klinik</label>
+                    <select id="sidebar-clinic-switcher" name="klinik_id" onchange="this.form.submit()"
+                            class="w-full px-2 py-1.5 rounded border klinika-border text-xs font-semibold bg-slate-50 focus:outline-none cursor-pointer"
+                            style="color:var(--klinika-text)">
+                        @foreach(\App\Models\User::CLINICS as $code => $info)
+                            <option value="{{ $code }}" {{ $activeClinicCode === $code ? 'selected' : '' }}>
+                                {{ $info['name'] }} ({{ $code }})
+                            </option>
+                        @endforeach
+                    </select>
+                </form>
+            @else
+                <p class="text-xs klinika-muted truncate">{{ $activeClinicInfo['name'] }}</p>
+                <p class="text-xs font-semibold" style="color:var(--klinika-text)">{{ $activeClinicInfo['city'] }} • {{ $activeClinicCode }}</p>
+            @endif
         </div>
 
         <nav class="flex-1 p-4 space-y-0.5 overflow-y-auto">

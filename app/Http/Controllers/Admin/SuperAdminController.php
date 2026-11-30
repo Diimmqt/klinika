@@ -16,20 +16,38 @@ class SuperAdminController extends Controller
             return redirect()->route('admin.operasional');
         }
 
+        $activeKlinik = User::activeClinicCode();
+        $activeClinicInfo = User::CLINICS[$activeKlinik] ?? User::CLINICS['KSS-01'];
+
+        $clinicUsersQuery = User::where('klinik_id', $activeKlinik);
+        $totalAkun = (clone $clinicUsersQuery)->count();
+        $akunAktif = (clone $clinicUsersQuery)->where('is_active', true)->count();
+        $menungguAktivasi = (clone $clinicUsersQuery)->where('is_active', false)->whereNull('activated_at')->count();
+
+        $latestUsers = (clone $clinicUsersQuery)
+            ->with('roles')
+            ->latest()
+            ->take(3)
+            ->get()
+            ->map(fn (User $u) => [
+                'name' => $u->name,
+                'role' => $u->roleLabel(),
+            ])
+            ->all();
+
         $stats = [
-            'total_akun'         => 24,
-            'role_aktif'         => 8,
+            'total_akun'         => $totalAkun,
+            'role_aktif'         => Role::count(),
             'aktivitas_hari_ini' => 2,
-            'permintaan_akses'   => 2,
+            'permintaan_akses'   => $menungguAktivasi,
         ];
 
         $daftarAkun = [
-            'total_akun'         => 24,
-            'akun_aktif'         => 24,
-            'permintaan_akses'   => 2,
-            'pengguna_terbaru'   => [
-                ['name' => 'Fajar Pratama', 'role' => 'Super Admin'],
-                ['name' => 'Ratna Dewi',    'role' => 'Admin Klinik'],
+            'total_akun'         => $totalAkun,
+            'akun_aktif'         => $akunAktif,
+            'permintaan_akses'   => $menungguAktivasi,
+            'pengguna_terbaru'   => $latestUsers !== [] ? $latestUsers : [
+                ['name' => 'Belum ada akun di klinik ini', 'role' => '—'],
             ],
         ];
 
@@ -63,6 +81,6 @@ class SuperAdminController extends Controller
             ],
         ];
 
-        return view('admin.super.index', compact('stats', 'daftarAkun', 'hakAkses', 'masterData', 'auditAktivitas'));
+        return view('admin.super.index', compact('stats', 'daftarAkun', 'hakAkses', 'masterData', 'auditAktivitas', 'activeKlinik', 'activeClinicInfo'));
     }
 }

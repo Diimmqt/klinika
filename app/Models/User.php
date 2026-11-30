@@ -13,14 +13,46 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasRoles, Notifiable;
 
+    public const CLINICS = [
+        'KSS-01' => [
+            'name' => 'Klinik Sehat Sentosa',
+            'city' => 'Bandung',
+            'label' => 'Klinik Sehat Sentosa • Bandung (KSS-01)',
+        ],
+        'KBS-02' => [
+            'name' => 'Klinik Bina Sehat',
+            'city' => 'Cimahi',
+            'label' => 'Klinik Bina Sehat • Cimahi (KBS-02)',
+        ],
+        'KMU-03' => [
+            'name' => 'Klinik Medika Utama',
+            'city' => 'Garut',
+            'label' => 'Klinik Medika Utama • Garut (KMU-03)',
+        ],
+    ];
+
+    public const ROLE_LABELS = [
+        'super_admin' => 'Super Admin',
+        'admin_klinik' => 'Admin Klinik',
+        'pendaftaran' => 'Pendaftaran',
+        'perawat' => 'Perawat',
+        'dokter' => 'Dokter',
+        'apoteker' => 'Apoteker',
+        'kasir' => 'Kasir',
+        'manajemen' => 'Manajemen',
+    ];
+
     /**
      * @var list<string>
      */
     protected $fillable = [
         'name',
         'email',
+        'klinik_id',
         'password',
         'is_active',
+        'activated_at',
+        'password_changed_at',
         'last_login_at',
     ];
 
@@ -41,7 +73,44 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'activated_at' => 'datetime',
+            'password_changed_at' => 'datetime',
             'last_login_at' => 'datetime',
         ];
+    }
+
+    public function roleLabel(): string
+    {
+        return $this->roles
+            ->map(fn ($role) => self::ROLE_LABELS[$role->name] ?? ucwords(str_replace('_', ' ', $role->name)))
+            ->join(', ') ?: '—';
+    }
+
+    public function clinicCode(): string
+    {
+        return $this->klinik_id ?: 'KSS-01';
+    }
+
+    public function clinicLabel(): string
+    {
+        $code = $this->clinicCode();
+
+        return self::CLINICS[$code]['label'] ?? $code;
+    }
+
+    public static function activeClinicCode(): string
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return 'KSS-01';
+        }
+
+        if ($user->hasRole('super_admin')) {
+            $selected = session('active_klinik_id', $user->clinicCode());
+
+            return isset(self::CLINICS[$selected]) ? $selected : 'KSS-01';
+        }
+
+        return $user->clinicCode();
     }
 }

@@ -57,10 +57,10 @@
         @csrf
         @method('PUT')
 
-        <div class="flex flex-col lg:flex-row gap-5 items-start">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
 
             {{-- LEFT: Main form --}}
-            <div class="w-full lg:w-[65%] space-y-4">
+            <div class="lg:col-span-2 space-y-4 min-w-0">
 
                 {{-- Card 1: Identitas pengguna --}}
                 <div class="klinika-card p-5 space-y-4">
@@ -86,7 +86,23 @@
 
                 {{-- Card 2: Role dan status --}}
                 <div class="klinika-card p-5 space-y-4">
-                    <h3 class="font-semibold text-sm" style="color:var(--klinika-text)">Role dan status</h3>
+                    <h3 class="font-semibold text-sm" style="color:var(--klinika-text)">Penempatan, role, dan status</h3>
+
+                    @if(auth()->user()?->hasRole('super_admin'))
+                    <div>
+                        <label for="klinik_id" class="block text-xs font-semibold mb-1" style="color:var(--klinika-text)">
+                            Klinik penempatan <span class="text-rose-500">*</span>
+                        </label>
+                        <select id="klinik_id" name="klinik_id" required
+                                class="w-full px-3 py-2 rounded-lg border klinika-border text-xs bg-white focus:outline-none" style="color:var(--klinika-text)">
+                            @foreach (\App\Models\User::CLINICS as $code => $info)
+                                <option value="{{ $code }}" {{ old('klinik_id', $user->clinicCode()) === $code ? 'selected' : '' }}>
+                                    {{ $info['label'] }}
+                                </option>
+                            @endforeach
+                        </select>
+                    </div>
+                    @endif
 
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div>
@@ -167,7 +183,7 @@
             </div>{{-- end left --}}
 
             {{-- RIGHT: Summary & validation cards --}}
-            <div class="w-full lg:w-[35%] space-y-4">
+            <div class="space-y-4">
 
                 {{-- Card 1: Ringkasan akun --}}
                 <div class="klinika-card p-5 space-y-3">
@@ -183,7 +199,7 @@
                             {{ $user->name }} &bull; {{ ucfirst(str_replace('_', ' ', $user->roles->first()?->name ?? 'Pengguna')) }}
                         </p>
                         <p class="text-xs klinika-muted mt-1 leading-relaxed">
-                            Klinik Sehat Sentosa &bull; KSS-01. Role dan status akun berlaku setelah perubahan dikonfirmasi.
+                            {{ $user->clinicLabel() }}. Role dan status akun berlaku setelah perubahan dikonfirmasi.
                         </p>
                         <p class="text-xs klinika-muted mt-2 leading-relaxed">
                             Sesi dievaluasi ulang ketika role atau status berubah.

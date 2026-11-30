@@ -60,13 +60,15 @@
             <div>
                 <h3 class="font-bold text-sm leading-tight" style="color:var(--klinika-text)">{{ $user->name }}</h3>
                 <p class="text-xs klinika-muted mt-0.5">
-                    {{ $user->email }} &bull; USR-{{ str_pad($user->id, 3, '0', STR_PAD_LEFT) }}
+                    {{ $user->email }} &bull; USR-{{ str_pad($user->id, 3, '0', STR_PAD_LEFT) }} &bull; {{ $user->clinicCode() }}
                 </p>
             </div>
         </div>
         <div>
             @if ($user->is_active)
                 <span class="text-xs font-semibold px-2.5 py-0.5 rounded text-emerald-700 bg-emerald-50 border border-emerald-200">Aktif</span>
+            @elseif (is_null($user->activated_at))
+                <span class="text-xs font-semibold px-2.5 py-0.5 rounded text-amber-800 bg-amber-50 border border-amber-200">Menunggu aktivasi</span>
             @else
                 <span class="text-xs font-semibold px-2.5 py-0.5 rounded text-slate-600 bg-slate-100 border border-slate-200">Nonaktif</span>
             @endif
@@ -90,12 +92,12 @@
                     </div>
                     <div>
                         <span class="text-xs klinika-muted block mb-0.5">Klinik</span>
-                        <span class="text-xs font-bold" style="color:var(--klinika-text)">KSS-01 &bull; Sehat Sentosa Bandung</span>
+                        <span class="text-xs font-bold" style="color:var(--klinika-text)">{{ $user->clinicLabel() }}</span>
                     </div>
                 </div>
 
                 <p class="text-xs klinika-muted pt-2 border-t klinika-border leading-relaxed">
-                    Pengguna dapat login langsung tanpa aktivasi email. Perubahan role dan status tercatat di audit.
+                    Pengguna baru wajib mengaktifkan akun melalui tautan email sebelum login pertama. Akses terbatas pada klinik penempatan.
                 </p>
             </div>
 

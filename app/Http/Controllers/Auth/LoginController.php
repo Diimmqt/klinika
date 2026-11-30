@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 
 class LoginController extends Controller
 {
@@ -32,9 +34,18 @@ class LoginController extends Controller
         if (Auth::attempt([$field => $credentials['email'], 'password' => $credentials['password'], 'is_active' => true], $remember)) {
             $request->session()->regenerate();
 
-            Auth::user()->update(['last_login_at' => now()]);
+            $user = Auth::user();
+            $user->update(['last_login_at' => now()]);
+            session(['active_klinik_id' => $user->clinicCode()]);
 
             return redirect()->intended('/dashboard');
+        }
+
+        $pendingUser = User::where($field, $credentials['email'])->first();
+        if ($pendingUser && ! $pendingUser->is_active && is_null($pendingUser->activated_at) && Hash::check($credentials['password'], $pendingUser->password)) {
+            return back()->withErrors([
+                'email' => 'Akun Anda belum diaktifkan. Silakan klik tautan aktivasi yang dikirim ke email Anda terlebih dahulu.',
+            ])->onlyInput('email');
         }
 
         return back()->withErrors([

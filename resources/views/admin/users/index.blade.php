@@ -12,6 +12,14 @@
 @endsection
 
 @section('content')
+@php
+    $currentClinicInfo = ($klinikId ?? 'KSS-01') === 'all'
+        ? ['name' => 'Seluruh Klinik', 'city' => 'Semua Cabang', 'label' => 'Seluruh Klinik Organisasi']
+        : (\App\Models\User::CLINICS[$klinikId ?? 'KSS-01'] ?? \App\Models\User::CLINICS['KSS-01']);
+    $clinicBadgeText = ($klinikId ?? 'KSS-01') === 'all'
+        ? 'Semua klinik'
+        : ($currentClinicInfo['name'] . ' • ' . ($klinikId ?? 'KSS-01'));
+@endphp
 <div class="space-y-5">
 
     {{-- Page Header --}}
@@ -19,7 +27,7 @@
         <div>
             <h2 class="text-2xl font-bold tracking-tight" style="color:var(--klinika-text)">Akun pengguna</h2>
             <p class="text-sm klinika-muted mt-1">
-                Kelola akun pengguna Klinik Sehat Sentosa • KSS-01. Buat akun langsung, tetapkan peran awal, dan ubah status tanpa alur aktivasi email.
+                Kelola akun pengguna {{ $clinicBadgeText }}. Akun dipisahkan sesuai klinik penempatan masing-masing.
             </p>
         </div>
         <a href="{{ route('admin.users.create') }}"
@@ -54,8 +62,8 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="klinika-card p-5">
             <p class="text-xs klinika-muted font-medium">Total akun</p>
-            <p class="text-3xl font-bold mt-1.5" style="color:var(--klinika-text)">{{ $stats['total'] ?? 24 }}</p>
-            <p class="text-xs klinika-muted mt-1">Klinik Sehat Sentosa • KSS-01</p>
+            <p class="text-3xl font-bold mt-1.5" style="color:var(--klinika-text)">{{ $stats['total'] ?? 0 }}</p>
+            <p class="text-xs klinika-muted mt-1">{{ $clinicBadgeText }}</p>
         </div>
         <div class="klinika-card p-5">
             <p class="text-xs klinika-muted font-medium">Aktif</p>
@@ -86,16 +94,33 @@
         {{-- Filter Row --}}
         <form method="GET" action="{{ route('admin.users.index') }}">
             <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
-                <div class="md:col-span-6">
+                <div class="{{ auth()->user()?->hasRole('super_admin') ? 'md:col-span-4' : 'md:col-span-6' }}">
                     <label for="search" class="block text-xs font-semibold mb-1.5" style="color:var(--klinika-text)">Cari pengguna</label>
                     <input type="text" name="search" id="search" value="{{ $search }}"
-                           placeholder="Nama atau username"
+                           placeholder="Nama atau email"
                            class="w-full px-3.5 py-2.5 rounded-md border text-sm outline-none transition-colors"
                            style="border-color:var(--klinika-border);background:#F4F7F8;color:var(--klinika-text)"
                            onfocus="this.style.borderColor='var(--klinika-primary)'" onblur="this.style.borderColor='var(--klinika-border)'">
                 </div>
 
+                @if(auth()->user()?->hasRole('super_admin'))
                 <div class="md:col-span-3">
+                    <label for="klinik_id" class="block text-xs font-semibold mb-1.5" style="color:var(--klinika-text)">Klinik</label>
+                    <select name="klinik_id" id="klinik_id" onchange="this.form.submit()"
+                            class="w-full px-3.5 py-2.5 rounded-md border text-sm outline-none transition-colors"
+                            style="border-color:var(--klinika-border);background:#F4F7F8;color:var(--klinika-text)"
+                            onfocus="this.style.borderColor='var(--klinika-primary)'" onblur="this.style.borderColor='var(--klinika-border)'">
+                        @foreach (\App\Models\User::CLINICS as $code => $info)
+                            <option value="{{ $code }}" {{ ($klinikId ?? 'KSS-01') === $code ? 'selected' : '' }}>
+                                {{ $code }} • {{ $info['name'] }}
+                            </option>
+                        @endforeach
+                        <option value="all" {{ ($klinikId ?? '') === 'all' ? 'selected' : '' }}>Semua klinik</option>
+                    </select>
+                </div>
+                @endif
+
+                <div class="{{ auth()->user()?->hasRole('super_admin') ? 'md:col-span-3' : 'md:col-span-3' }}">
                     <label for="role" class="block text-xs font-semibold mb-1.5" style="color:var(--klinika-text)">Peran</label>
                     <select name="role" id="role" onchange="this.form.submit()"
                             class="w-full px-3.5 py-2.5 rounded-md border text-sm outline-none transition-colors"
@@ -103,16 +128,7 @@
                             onfocus="this.style.borderColor='var(--klinika-primary)'" onblur="this.style.borderColor='var(--klinika-border)'">
                         <option value="">Semua peran</option>
                         @php
-                            $roleLabels = [
-                                'super_admin'  => 'Super Admin',
-                                'admin_klinik' => 'Admin Klinik',
-                                'pendaftaran'  => 'Pendaftaran',
-                                'dokter'       => 'Dokter',
-                                'perawat'      => 'Perawat',
-                                'kasir'        => 'Kasir',
-                                'apoteker'     => 'Apoteker',
-                                'manajemen'    => 'Manajemen',
-                            ];
+                            $roleLabels = \App\Models\User::ROLE_LABELS;
                         @endphp
                         @foreach ($roles as $r)
                             <option value="{{ $r->name }}" {{ $role === $r->name ? 'selected' : '' }}>
@@ -122,7 +138,7 @@
                     </select>
                 </div>
 
-                <div class="md:col-span-3">
+                <div class="{{ auth()->user()?->hasRole('super_admin') ? 'md:col-span-2' : 'md:col-span-3' }}">
                     <label for="status" class="block text-xs font-semibold mb-1.5" style="color:var(--klinika-text)">Status</label>
                     <select name="status" id="status" onchange="this.form.submit()"
                             class="w-full px-3.5 py-2.5 rounded-md border text-sm outline-none transition-colors"
@@ -161,7 +177,7 @@
                                 <a href="{{ route('admin.users.show', $u) }}" class="font-bold text-xs hover:underline" style="color:var(--klinika-text)">
                                     {{ $u->name }}
                                 </a>
-                                <span class="text-[11px] klinika-muted block mt-0.5">{{ $u->email }}</span>
+                                <span class="text-[11px] klinika-muted block mt-0.5">{{ $u->email }} • {{ $u->clinicCode() }}</span>
                             </td>
 
                             {{-- Peran --}}
@@ -174,6 +190,10 @@
                                 @if ($u->is_active)
                                     <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200">
                                         Aktif
+                                    </span>
+                                @elseif (is_null($u->activated_at))
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200">
+                                        Menunggu aktivasi
                                     </span>
                                 @else
                                     <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold text-slate-600 bg-slate-100 border border-slate-200">
