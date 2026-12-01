@@ -13,23 +13,17 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, HasRoles, Notifiable;
 
-    public const CLINICS = [
-        'KSS-01' => [
-            'name' => 'Klinik Sehat Sentosa',
-            'city' => 'Bandung',
-            'label' => 'Klinik Sehat Sentosa • Bandung (KSS-01)',
-        ],
-        'KBS-02' => [
-            'name' => 'Klinik Bina Sehat',
-            'city' => 'Cimahi',
-            'label' => 'Klinik Bina Sehat • Cimahi (KBS-02)',
-        ],
-        'KMU-03' => [
-            'name' => 'Klinik Medika Utama',
-            'city' => 'Garut',
-            'label' => 'Klinik Medika Utama • Garut (KMU-03)',
-        ],
-    ];
+    public const CLINICS = Clinic::DEFAULTS;
+
+    /**
+     * Ambil daftar klinik aktif secara dinamis dari tabel clinics.
+     *
+     * @return array<string, array{name: string, city: string, label: string}>
+     */
+    public static function clinicOptions(): array
+    {
+        return Clinic::options();
+    }
 
     public const ROLE_LABELS = [
         'super_admin' => 'Super Admin',
@@ -85,6 +79,11 @@ class User extends Authenticatable
             ->map(fn ($role) => self::ROLE_LABELS[$role->name] ?? ucwords(str_replace('_', ' ', $role->name)))
             ->join(', ') ?: '—';
     }
+    public function clinicRecord(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Clinic::class, 'klinik_id', 'code');
+    }
+
     public function clinicCode(): string
     {
         return $this->klinik_id ?: 'KSS-01';
@@ -93,8 +92,9 @@ class User extends Authenticatable
     public function clinicLabel(): string
     {
         $code = $this->clinicCode();
+        $options = self::clinicOptions();
 
-        return self::CLINICS[$code]['label'] ?? $code;
+        return $options[$code]['label'] ?? (self::CLINICS[$code]['label'] ?? $code);
     }
 
     public static function activeClinicCode(): string
@@ -105,9 +105,10 @@ class User extends Authenticatable
         }
 
         if ($user->hasRole('super_admin')) {
-            $selected = session('active_klinik_id', $user->clinicCode());
+            $selected = (string) session('active_klinik_id', $user->clinicCode());
+            $options = self::clinicOptions();
 
-            return isset(self::CLINICS[$selected]) ? $selected : 'KSS-01';
+            return isset($options[$selected]) ? $selected : $user->clinicCode();
         }
 
         return $user->clinicCode();

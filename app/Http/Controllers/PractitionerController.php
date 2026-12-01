@@ -183,6 +183,7 @@ class PractitionerController extends Controller
             ->pluck('user_id');
 
         return User::query()
+            ->where('klinik_id', User::activeClinicCode())
             ->whereNotIn('id', $takenUserIds)
             ->orderBy('name')
             ->get(['id', 'name', 'email']);

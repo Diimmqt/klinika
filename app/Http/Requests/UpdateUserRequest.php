@@ -24,7 +24,7 @@ class UpdateUserRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($userId)],
-            'klinik_id' => ['nullable', 'string', Rule::in(array_keys(User::CLINICS))],
+            'klinik_id' => ['nullable', 'string', Rule::in(array_keys(User::clinicOptions()))],
             'password' => ['nullable', 'confirmed', Password::defaults()],
             'is_active' => ['nullable', 'boolean'],
             'roles' => ['nullable', 'array'],

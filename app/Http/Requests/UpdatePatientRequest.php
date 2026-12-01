@@ -22,15 +22,17 @@ class UpdatePatientRequest extends FormRequest
      */
     public function rules(): array
     {
-        $patientId = $this->route('patient') instanceof \App\Models\Patient
-            ? $this->route('patient')->id
-            : $this->route('patient');
+        $patient = $this->route('patient');
+        $patientId = $patient instanceof \App\Models\Patient ? $patient->id : $patient;
+        $klinikId = $patient instanceof \App\Models\Patient
+            ? ($patient->klinik_id ?: \App\Models\User::activeClinicCode())
+            : \App\Models\User::activeClinicCode();
 
         return [
             'nik' => [
                 'nullable',
                 'digits:16',
-                Rule::unique('patients', 'nik')->ignore($patientId),
+                Rule::unique('patients', 'nik')->where('klinik_id', $klinikId)->ignore($patientId),
             ],
             'name' => [
                 'required',

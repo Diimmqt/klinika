@@ -21,7 +21,7 @@ class StoreUserRequest extends FormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'klinik_id' => ['nullable', 'string', Rule::in(array_keys(User::CLINICS))],
+            'klinik_id' => ['nullable', 'string', Rule::in(array_keys(User::clinicOptions()))],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['string', 'exists:roles,name'],
             'password' => ['nullable', 'string', 'min:8', 'confirmed'],

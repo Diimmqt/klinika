@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToClinic;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -9,11 +10,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Poli extends Model
 {
-    use HasFactory;
+    use BelongsToClinic, HasFactory;
 
     protected $table = 'polis';
 
     protected $fillable = [
+        'klinik_id',
         'code',
         'name',
         'queue_prefix',

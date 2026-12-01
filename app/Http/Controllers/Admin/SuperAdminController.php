@@ -17,7 +17,8 @@ class SuperAdminController extends Controller
         }
 
         $activeKlinik = User::activeClinicCode();
-        $activeClinicInfo = User::CLINICS[$activeKlinik] ?? User::CLINICS['KSS-01'];
+        $clinicOptions = User::clinicOptions();
+        $activeClinicInfo = $clinicOptions[$activeKlinik] ?? reset($clinicOptions) ?: User::CLINICS['KSS-01'];
 
         $clinicUsersQuery = User::where('klinik_id', $activeKlinik);
         $totalAkun = (clone $clinicUsersQuery)->count();

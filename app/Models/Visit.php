@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToClinic;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,11 +11,12 @@ use Illuminate\Support\Facades\DB;
 
 class Visit extends Model
 {
-    use HasFactory;
+    use BelongsToClinic, HasFactory;
 
     protected $table = 'visits';
 
     protected $fillable = [
+        'klinik_id',
         'visit_number',
         'patient_id',
         'poli_id',

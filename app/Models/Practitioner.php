@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToClinic;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 
 class Practitioner extends Model
 {
-    use HasFactory;
+    use BelongsToClinic, HasFactory;
 
     public const PROFESSIONS = [
         'dokter' => 'Dokter',
@@ -22,6 +23,7 @@ class Practitioner extends Model
     protected $table = 'practitioners';
 
     protected $fillable = [
+        'klinik_id',
         'user_id',
         'name',
         'practitioner_type',

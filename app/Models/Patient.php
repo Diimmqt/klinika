@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToClinic;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 
 class Patient extends Model
 {
-    use HasFactory, SoftDeletes;
+    use BelongsToClinic, HasFactory, SoftDeletes;
 
     /**
      * The table associated with the model.
@@ -27,6 +28,7 @@ class Patient extends Model
      * @var list<string>
      */
     protected $fillable = [
+        'klinik_id',
         'medical_record_number',
         'nik',
         'name',

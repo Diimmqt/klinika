@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -18,11 +19,12 @@ class StorePoliRequest extends FormRequest
     public function rules(): array
     {
         $poli = $this->route('poli');
+        $klinikId = $poli?->klinik_id ?: User::activeClinicCode();
 
         return [
-            'code' => ['required', 'string', 'max:30', Rule::unique('polis', 'code')->ignore($poli)],
+            'code' => ['required', 'string', 'max:30', Rule::unique('polis', 'code')->where('klinik_id', $klinikId)->ignore($poli)],
             'name' => ['required', 'string', 'max:120'],
-            'queue_prefix' => ['required', 'string', 'max:5', 'alpha_num', Rule::unique('polis', 'queue_prefix')->ignore($poli)],
+            'queue_prefix' => ['required', 'string', 'max:5', 'alpha_num', Rule::unique('polis', 'queue_prefix')->where('klinik_id', $klinikId)->ignore($poli)],
             'is_active' => ['required', 'boolean'],
         ];
     }

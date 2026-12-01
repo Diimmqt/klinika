@@ -55,8 +55,9 @@
         </div>
 
         @php
+            $clinicOptions = \App\Models\User::clinicOptions();
             $activeClinicCode = \App\Models\User::activeClinicCode();
-            $activeClinicInfo = \App\Models\User::CLINICS[$activeClinicCode] ?? \App\Models\User::CLINICS['KSS-01'];
+            $activeClinicInfo = $clinicOptions[$activeClinicCode] ?? reset($clinicOptions) ?: \App\Models\User::CLINICS['KSS-01'];
         @endphp
         <div class="px-4 py-3 border-b klinika-border">
             @if(auth()->check() && auth()->user()->hasRole('super_admin'))
@@ -66,7 +67,7 @@
                     <select id="sidebar-clinic-switcher" name="klinik_id" onchange="this.form.submit()"
                             class="w-full px-2 py-1.5 rounded border klinika-border text-xs font-semibold bg-slate-50 focus:outline-none cursor-pointer"
                             style="color:var(--klinika-text)">
-                        @foreach(\App\Models\User::CLINICS as $code => $info)
+                        @foreach($clinicOptions as $code => $info)
                             <option value="{{ $code }}" {{ $activeClinicCode === $code ? 'selected' : '' }}>
                                 {{ $info['name'] }} ({{ $code }})
                             </option>

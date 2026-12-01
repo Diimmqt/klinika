@@ -36,7 +36,8 @@ class UserController extends Controller
             if ($requested === 'all') {
                 return 'all';
             }
-            if (isset(User::CLINICS[$requested])) {
+            $options = User::clinicOptions();
+            if (isset($options[$requested])) {
                 session(['active_klinik_id' => $requested]);
 
                 return $requested;
@@ -61,13 +62,14 @@ class UserController extends Controller
     {
         abort_unless(auth()->user()?->hasRole('super_admin'), 403);
 
+        $options = User::clinicOptions();
         $validated = $request->validate([
-            'klinik_id' => ['required', 'string', Rule::in(array_keys(User::CLINICS))],
+            'klinik_id' => ['required', 'string', Rule::in(array_keys($options))],
         ]);
 
         session(['active_klinik_id' => $validated['klinik_id']]);
 
-        return back()->with('success', 'Konteks pengelolaan beralih ke '.User::CLINICS[$validated['klinik_id']]['label'].'.');
+        return back()->with('success', 'Konteks pengelolaan beralih ke '.$options[$validated['klinik_id']]['label'].'.');
     }
 
     public function index(Request $request): View

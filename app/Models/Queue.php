@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToClinic;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,11 +11,12 @@ use Illuminate\Support\Facades\DB;
 
 class Queue extends Model
 {
-    use HasFactory;
+    use BelongsToClinic, HasFactory;
 
     protected $table = 'queues';
 
     protected $fillable = [
+        'klinik_id',
         'visit_id',
         'poli_id',
         'queue_date',
@@ -105,6 +107,7 @@ class Queue extends Model
             $queueCode = sprintf('%s-%03d', strtoupper($prefix), $nextNumber);
 
             $queue = self::create([
+                'klinik_id' => $visit->klinik_id ?: ($poli->klinik_id ?: User::activeClinicCode()),
                 'visit_id' => $visit->id,
                 'poli_id' => $poli->id,
                 'queue_date' => $queueDate,

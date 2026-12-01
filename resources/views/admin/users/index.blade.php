@@ -13,9 +13,10 @@
 
 @section('content')
 @php
+    $clinicOptions = \App\Models\User::clinicOptions();
     $currentClinicInfo = ($klinikId ?? 'KSS-01') === 'all'
         ? ['name' => 'Seluruh Klinik', 'city' => 'Semua Cabang', 'label' => 'Seluruh Klinik Organisasi']
-        : (\App\Models\User::CLINICS[$klinikId ?? 'KSS-01'] ?? \App\Models\User::CLINICS['KSS-01']);
+        : ($clinicOptions[$klinikId ?? 'KSS-01'] ?? reset($clinicOptions) ?: \App\Models\User::CLINICS['KSS-01']);
     $clinicBadgeText = ($klinikId ?? 'KSS-01') === 'all'
         ? 'Semua klinik'
         : ($currentClinicInfo['name'] . ' • ' . ($klinikId ?? 'KSS-01'));
@@ -110,7 +111,7 @@
                             class="w-full px-3.5 py-2.5 rounded-md border text-sm outline-none transition-colors"
                             style="border-color:var(--klinika-border);background:#F4F7F8;color:var(--klinika-text)"
                             onfocus="this.style.borderColor='var(--klinika-primary)'" onblur="this.style.borderColor='var(--klinika-border)'">
-                        @foreach (\App\Models\User::CLINICS as $code => $info)
+                        @foreach ($clinicOptions as $code => $info)
                             <option value="{{ $code }}" {{ ($klinikId ?? 'KSS-01') === $code ? 'selected' : '' }}>
                                 {{ $code }} • {{ $info['name'] }}
                             </option>

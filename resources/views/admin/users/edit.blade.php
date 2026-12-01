@@ -95,7 +95,7 @@
                         </label>
                         <select id="klinik_id" name="klinik_id" required
                                 class="w-full px-3 py-2 rounded-lg border klinika-border text-xs bg-white focus:outline-none" style="color:var(--klinika-text)">
-                            @foreach (\App\Models\User::CLINICS as $code => $info)
+                            @foreach (\App\Models\User::clinicOptions() as $code => $info)
                                 <option value="{{ $code }}" {{ old('klinik_id', $user->clinicCode()) === $code ? 'selected' : '' }}>
                                     {{ $info['label'] }}
                                 </option>

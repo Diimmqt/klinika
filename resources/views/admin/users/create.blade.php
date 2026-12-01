@@ -89,7 +89,7 @@
                                 <select id="klinik" name="klinik_id" required
                                         class="w-full px-3.5 py-2.5 rounded-md border text-sm appearance-none outline-none pr-9"
                                         style="border-color:var(--klinika-border);background:#F4F7F8;color:var(--klinika-text)">
-                                    @foreach(\App\Models\User::CLINICS as $code => $info)
+                                    @foreach(\App\Models\User::clinicOptions() as $code => $info)
                                         <option value="{{ $code }}" {{ $defaultKlinik === $code ? 'selected' : '' }}>
                                             {{ $info['label'] }}
                                         </option>
