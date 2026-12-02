@@ -26,6 +26,7 @@ class Practitioner extends Model
         'klinik_id',
         'user_id',
         'name',
+        'nik',
         'practitioner_type',
         'str_number',
         'sip_number',

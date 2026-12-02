@@ -25,6 +25,7 @@ class PractitionerController extends Controller
         if ($search !== '') {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
+                    ->orWhere('nik', 'like', "%{$search}%")
                     ->orWhere('str_number', 'like', "%{$search}%")
                     ->orWhere('sip_number', 'like', "%{$search}%")
                     ->orWhere('satusehat_practitioner_id', 'like', "%{$search}%");

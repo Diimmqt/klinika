@@ -58,7 +58,11 @@
         </div>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div class="klinika-card p-5">
+            <p class="text-xs klinika-muted font-medium">NIK KTP</p>
+            <p class="text-sm font-semibold font-mono mt-1.5" style="color:var(--klinika-text)">{{ $practitioner->nik ?: '—' }}</p>
+        </div>
         <div class="klinika-card p-5">
             <p class="text-xs klinika-muted font-medium">Nomor STR</p>
             <p class="text-sm font-semibold mt-1.5" style="color:var(--klinika-text)">{{ $practitioner->str_number ?: '—' }}</p>

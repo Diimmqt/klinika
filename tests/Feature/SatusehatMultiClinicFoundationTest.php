@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\Clinic;
 use App\Models\Patient;
 use App\Models\Poli;
+use App\Models\Practitioner;
 use App\Models\User;
+use App\Models\Visit;
 use App\Services\Satusehat\SatusehatClient;
 use App\Services\Satusehat\SatusehatException;
 use Database\Seeders\RbacSeeder;
@@ -269,7 +271,18 @@ class SatusehatMultiClinicFoundationTest extends TestCase
                 return Http::response(['error_description' => 'Invalid client credentials'], 401);
             }
 
-            return Http::response([], 404);
+            if (str_ends_with($request->url(), '/Organization/1000999')) {
+                return Http::response([
+                    'resourceType' => 'Organization',
+                    'id' => '1000999',
+                    'name' => 'Klinik Bina Sehat Kemenkes',
+                ], 200);
+            }
+
+            return Http::response([
+                'resourceType' => 'OperationOutcome',
+                'issue' => [['diagnostics' => 'Organization ID not found']],
+            ], 404);
         });
 
         // 1. Simpan & Tes Koneksi untuk KBS-02 (meski mencoba menyuntikkan klinik_id lain, tetap terkunci ke KBS-02)
@@ -327,7 +340,22 @@ class SatusehatMultiClinicFoundationTest extends TestCase
             ->assertRedirect(route('admin.satusehat.index'))
             ->assertSessionHas('success');
 
-        // 4. Jika kredensial dicabut di Kemenkes (401), Tes Koneksi menampilkan error
+        // 4. Jika Client ID/Secret benar tetapi Organization ID salah ketik, Tes Koneksi menolak & memberi tahu jelas
+        $this->actingAs($adminB)
+            ->put(route('admin.satusehat.update'), [
+                'fasyankes_code' => '3200992',
+                'satusehat_mode' => Clinic::MODE_SANDBOX,
+                'satusehat_organization_id' => '9999999',
+                'satusehat_client_id' => 'cid-kbs',
+                'satusehat_client_secret' => '',
+                'submit_action' => 'save_and_test',
+            ])
+            ->assertRedirect(route('admin.satusehat.index'))
+            ->assertSessionHas('error');
+
+        $this->assertNull($clinicB->fresh()->satusehat_connected_at);
+
+        // 5. Jika kredensial dicabut di Kemenkes (401), Tes Koneksi menampilkan error
         SatusehatClient::forClinic($clinicB->fresh())->forgetToken();
         $shouldSucceed = false;
 
@@ -335,5 +363,105 @@ class SatusehatMultiClinicFoundationTest extends TestCase
             ->post(route('admin.satusehat.test'))
             ->assertRedirect(route('admin.satusehat.index'))
             ->assertSessionHas('error');
+    }
+
+    public function test_tahap_4_schema_columns_for_poli_practitioner_and_visit_sync_are_ready(): void
+    {
+        $adminA = User::factory()->create(['klinik_id' => 'KSS-01']);
+        $adminA->assignRole('admin_klinik');
+
+        $adminB = User::factory()->create(['klinik_id' => 'KBS-02']);
+        $adminB->assignRole('admin_klinik');
+
+        // 1. Poli menyimpan satusehat_location_id per klinik
+        $this->actingAs($adminA)
+            ->post(route('polis.store'), [
+                'code' => 'poli-umum',
+                'name' => 'Poli Umum KSS',
+                'queue_prefix' => 'a',
+                'satusehat_location_id' => 'loc-uuid-kss-001',
+                'is_active' => '1',
+            ])
+            ->assertRedirect();
+
+        $poliA = Poli::where('code', 'POLI-UMUM')->firstOrFail();
+        $this->assertSame('loc-uuid-kss-001', $poliA->satusehat_location_id);
+
+        // 2. Practitioner menyimpan NIK 16 digit (unik di klinik yang sama, tapi dokter tamu boleh terdaftar di klinik berbeda)
+        $this->actingAs($adminA)
+            ->post(route('practitioners.store'), [
+                'name' => 'dr. Budi Prakoso',
+                'nik' => '3273010101850009',
+                'practitioner_type' => 'dokter',
+                'satusehat_practitioner_id' => 'N10009876',
+                'poli_ids' => [$poliA->id],
+                'is_active' => '1',
+            ])
+            ->assertRedirect();
+
+        // Duplikat NIK di klinik yang sama ditolak
+        $this->actingAs($adminA)
+            ->post(route('practitioners.store'), [
+                'name' => 'dr. Duplikat',
+                'nik' => '3273010101850009',
+                'practitioner_type' => 'dokter',
+                'is_active' => '1',
+            ])
+            ->assertSessionHasErrors(['nik']);
+
+        // Dokter tamu dengan NIK yang sama di klinik lain (KBS-02) diizinkan
+        $this->actingAs($adminB)
+            ->post(route('practitioners.store'), [
+                'name' => 'dr. Budi Prakoso',
+                'nik' => '3273010101850009',
+                'practitioner_type' => 'dokter',
+                'is_active' => '1',
+            ])
+            ->assertRedirect();
+
+        // 3. Visit siap menampung Encounter ID, status sinkronisasi, timestamp, pesan error, dan metadata resource FHIR (Tahap 6-8)
+        $this->actingAs($adminA);
+        $doctorA = Practitioner::where('nik', '3273010101850009')->firstOrFail();
+        $patientA = Patient::create([
+            'medical_record_number' => Patient::generateMedicalRecordNumber(),
+            'nik' => '3273010202950002',
+            'satusehat_ihs_number' => 'P00012345678',
+            'name' => 'Rina Kartika',
+            'gender' => 'P',
+            'birth_place' => 'Bandung',
+            'birth_date' => '1995-02-02',
+            'created_by' => $adminA->id,
+        ]);
+
+        $visit = Visit::create([
+            'visit_number' => Visit::generateVisitNumber(),
+            'patient_id' => $patientA->id,
+            'poli_id' => $poliA->id,
+            'practitioner_id' => $doctorA->id,
+            'visit_date' => now()->toDateString(),
+            'status' => 'registered',
+            'created_by' => $adminA->id,
+        ]);
+
+        $visit->refresh();
+        $this->assertSame(Visit::SYNC_PENDING, $visit->satusehat_sync_status);
+        $this->assertSame('Menunggu Sinkronisasi', $visit->satusehat_sync_label);
+
+        $visit->update([
+            'satusehat_encounter_id' => 'enc-uuid-998877',
+            'satusehat_sync_status' => Visit::SYNC_SYNCED,
+            'satusehat_synced_at' => now(),
+            'satusehat_sync_error' => null,
+            'satusehat_meta' => [
+                'condition_ids' => ['cond-uuid-1'],
+                'observation_ids' => ['obs-sistolik-1', 'obs-suhu-1'],
+            ],
+        ]);
+
+        $visit->refresh();
+        $this->assertSame('enc-uuid-998877', $visit->satusehat_encounter_id);
+        $this->assertSame('Terkirim', $visit->satusehat_sync_label);
+        $this->assertNotNull($visit->satusehat_synced_at);
+        $this->assertSame(['cond-uuid-1'], $visit->satusehat_meta['condition_ids']);
     }
 }

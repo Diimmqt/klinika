@@ -134,22 +134,38 @@ class SatusehatClient
             ];
         }
 
+        $tokenFetched = false;
+
         try {
             $this->getAccessToken(forceRefresh: true);
+            $tokenFetched = true;
+
+            $orgId = (string) $this->organizationId();
+            $org = $this->get('Organization/'.rawurlencode($orgId));
+            $orgName = is_string($org['name'] ?? null) && trim($org['name']) !== ''
+                ? trim($org['name'])
+                : $this->clinic->name;
+
             $this->clinic->update(['satusehat_connected_at' => now()]);
 
             return [
                 'connected' => true,
                 'mode' => $this->mode(),
-                'organization_id' => $this->organizationId(),
-                'message' => "Terhubung ke SATUSEHAT ({$this->mode()}) untuk {$this->clinic->name}.",
+                'organization_id' => $orgId,
+                'message' => "Terhubung ke SATUSEHAT ({$this->mode()}): {$orgName} (Org ID: {$orgId}).",
             ];
         } catch (SatusehatException $e) {
+            $this->clinic->update(['satusehat_connected_at' => null]);
+
+            $prefix = $tokenFetched
+                ? "Token OAuth2 valid, namun Organization ID '{$this->organizationId()}' ditolak server SATUSEHAT: "
+                : '';
+
             return [
                 'connected' => false,
                 'mode' => $this->mode(),
                 'organization_id' => $this->organizationId(),
-                'message' => $e->getMessage(),
+                'message' => $prefix.$e->getMessage(),
             ];
         }
     }

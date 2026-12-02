@@ -19,6 +19,7 @@ class Poli extends Model
         'code',
         'name',
         'queue_prefix',
+        'satusehat_location_id',
         'is_active',
     ];
 
