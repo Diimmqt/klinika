@@ -48,7 +48,7 @@
 <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
     <div>
         <label for="nik" class="block text-xs font-semibold mb-1.5" style="color:var(--klinika-text)">
-            NIK (16 digit — untuk SATUSEHAT)
+            NIK KTP (16 digit)
         </label>
         <input type="text"
                id="nik"
@@ -56,8 +56,8 @@
                maxlength="16"
                inputmode="numeric"
                value="{{ old('nik', $practitioner->nik ?? '') }}"
-               placeholder="16 digit NIK"
-               class="w-full px-3.5 py-2.5 rounded-lg border klinika-border text-sm bg-white focus:outline-none"
+               placeholder="Untuk pencarian ID SATUSEHAT"
+               class="w-full px-3.5 py-2.5 rounded-lg border klinika-border text-sm font-mono bg-white focus:outline-none"
                style="color:var(--klinika-text)">
         @error('nik')
             <p class="text-xs text-rose-600 mt-1">{{ $message }}</p>

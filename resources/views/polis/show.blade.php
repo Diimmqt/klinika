@@ -24,8 +24,9 @@
                 @endif
             </div>
             <p class="text-sm klinika-muted mt-0.5">
-                Kode: <span class="font-mono">{{ $poli->code }}</span> • Prefix antrean: <span class="font-mono font-semibold">{{ $poli->queue_prefix }}</span>
-                • Location SATUSEHAT: <span class="font-mono font-semibold">{{ $poli->satusehat_location_id ?: 'Belum sinkron' }}</span>
+                Kode: <span class="font-mono">{{ $poli->code }}</span>
+                • Prefix antrean: <span class="font-mono font-semibold">{{ $poli->queue_prefix }}</span>
+                • Location ID SATUSEHAT: <span class="font-mono">{{ $poli->satusehat_location_id ?: 'Belum terhubung' }}</span>
             </p>
         </div>
 

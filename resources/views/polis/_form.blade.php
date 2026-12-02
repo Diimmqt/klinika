@@ -40,7 +40,7 @@
     </div>
 </div>
 
-<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
     <div>
         <label for="queue_prefix" class="block text-xs font-semibold mb-1.5" style="color:var(--klinika-text)">
             Kode antrean <span class="text-rose-500">*</span>
@@ -58,6 +58,24 @@
             <p class="text-xs text-rose-600 mt-1">{{ $message }}</p>
         @else
             <p class="text-[11px] klinika-muted mt-1">Huruf/angka unik awalan nomor antrean (maks 5 karakter).</p>
+        @enderror
+    </div>
+
+    <div>
+        <label for="satusehat_location_id" class="block text-xs font-semibold mb-1.5" style="color:var(--klinika-text)">
+            ID Lokasi SATUSEHAT (Location ID)
+        </label>
+        <input type="text"
+               id="satusehat_location_id"
+               name="satusehat_location_id"
+               value="{{ old('satusehat_location_id', $poli->satusehat_location_id ?? '') }}"
+               placeholder="Opsional (terisi saat sinkronisasi)"
+               class="w-full px-3.5 py-2.5 rounded-lg border klinika-border text-sm font-mono bg-white focus:outline-none"
+               style="color:var(--klinika-text)">
+        @error('satusehat_location_id')
+            <p class="text-xs text-rose-600 mt-1">{{ $message }}</p>
+        @else
+            <p class="text-[11px] klinika-muted mt-1">UUID Location Kemenkes untuk poli ini.</p>
         @enderror
     </div>
 

@@ -13,6 +13,14 @@ class Visit extends Model
 {
     use BelongsToClinic, HasFactory;
 
+    public const SYNC_PENDING = 'pending';
+
+    public const SYNC_SYNCED = 'synced';
+
+    public const SYNC_FAILED = 'failed';
+
+    public const SYNC_SKIPPED = 'skipped';
+
     protected $table = 'visits';
 
     protected $fillable = [
@@ -26,6 +34,10 @@ class Visit extends Model
         'satusehat_encounter_id',
         'medication_dispensed_at',
         'complaint',
+        'satusehat_sync_status',
+        'satusehat_synced_at',
+        'satusehat_sync_error',
+        'satusehat_meta',
         'created_by',
     ];
 
@@ -34,6 +46,8 @@ class Visit extends Model
         return [
             'visit_date' => 'date',
             'medication_dispensed_at' => 'datetime',
+            'satusehat_synced_at' => 'datetime',
+            'satusehat_meta' => 'array',
         ];
     }
 
@@ -189,6 +203,16 @@ class Visit extends Model
             'completed' => 'Selesai',
             'cancelled' => 'Dibatalkan',
             default => ucfirst($this->status),
+        };
+    }
+
+    public function getSatusehatSyncLabelAttribute(): string
+    {
+        return match ($this->satusehat_sync_status) {
+            self::SYNC_SYNCED => 'Terkirim',
+            self::SYNC_FAILED => 'Gagal Kirim',
+            self::SYNC_SKIPPED => 'Lokal (Dilewati)',
+            default => 'Menunggu Sinkronisasi',
         };
     }
 
