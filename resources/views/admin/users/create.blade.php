@@ -122,7 +122,7 @@
                                         onchange="updateRoleSummary(this.value)">
                                     <option value="">-- Pilih role --</option>
                                     @foreach ($roles as $r)
-                                        <option value="{{ $r->name }}" {{ old('roles.0') === $r->name ? 'selected' : '' }}>
+                                        <option value="{{ $r->name }}" {{ old('roles.0', request('role')) === $r->name ? 'selected' : '' }}>
                                             {{ \App\Models\User::ROLE_LABELS[$r->name] ?? ucwords(str_replace('_', ' ', $r->name)) }}
                                         </option>
                                     @endforeach

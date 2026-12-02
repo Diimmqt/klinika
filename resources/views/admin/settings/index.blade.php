@@ -329,12 +329,12 @@
                 <div class="divide-y divide-slate-100 border-t pt-2" style="border-color:var(--klinika-border)">
 
                     {{-- 1. Administrasi klinik --}}
-                    <a href="#" class="block py-2.5 group">
+                    <a href="{{ route('admin.clinics.index') }}" class="block py-2.5 group">
                         <span class="text-xs font-semibold flex items-center justify-between group-hover:text-teal-700 transition-colors" style="color:var(--klinika-text)">
-                            <span>Administrasi klinik</span>
+                            <span>Kelola klinik &amp; onboarding</span>
                             <span class="text-slate-400 group-hover:translate-x-0.5 transition-transform">&rarr;</span>
                         </span>
-                        <p class="text-[11px] klinika-muted mt-0.5">Profil klinik, poli, tenaga kesehatan, jadwal</p>
+                        <p class="text-[11px] klinika-muted mt-0.5">Pendaftaran fasyankes mitra baru dan pembuatan akun Admin Klinik</p>
                     </a>
 
                     {{-- 2. Pendaftaran --}}

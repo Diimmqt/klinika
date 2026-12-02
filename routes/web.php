@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AdminKlinikController;
 use App\Http\Controllers\Admin\AuditController;
+use App\Http\Controllers\Admin\ClinicSatusehatController;
 use App\Http\Controllers\Admin\PermissionController;
 use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingController;
@@ -104,6 +105,12 @@ Route::middleware('auth')->group(function () {
         Route::resource('roles', RoleController::class);
         Route::resource('permissions', PermissionController::class)->except(['show']);
         Route::get('audits', [AuditController::class, 'index'])->name('audits.index');
+        Route::get('clinics', [ClinicSatusehatController::class, 'clinicsIndex'])->name('clinics.index');
+        Route::post('clinics', [ClinicSatusehatController::class, 'clinicsStore'])->name('clinics.store');
+        Route::post('clinics/{clinic}/manage', [ClinicSatusehatController::class, 'clinicsManage'])->name('clinics.manage');
+        Route::get('satusehat', [ClinicSatusehatController::class, 'satusehatIndex'])->name('satusehat.index');
+        Route::put('satusehat', [ClinicSatusehatController::class, 'satusehatUpdate'])->name('satusehat.update');
+        Route::post('satusehat/test', [ClinicSatusehatController::class, 'satusehatTest'])->name('satusehat.test');
         Route::get('settings', [SettingController::class, 'index'])->name('settings.index');
         Route::post('settings', [SettingController::class, 'update'])->name('settings.update');
     });
