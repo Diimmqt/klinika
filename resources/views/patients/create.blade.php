@@ -39,16 +39,28 @@
 <div class="klinika-card p-6 space-y-4">
     <h3 class="font-semibold text-sm border-b klinika-border pb-3" style="color:var(--klinika-text)">Identitas pasien</h3>
 
-    {{-- NIK --}}
-    <div>
-        <label class="block text-xs font-semibold klinika-muted mb-1">NIK <span class="text-red-500">*</span></label>
-        <input type="text" name="nik" id="nikInput" value="{{ old('nik') }}"
-               maxlength="16" inputmode="numeric" pattern="[0-9]{16}"
-               placeholder="16 digit NIK sesuai KTP"
-               class="w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 @error('nik') border-red-400 @else klinika-border @enderror">
-        @error('nik')
-            <p class="text-xs mt-1" style="color:#be123c">{{ $message }}</p>
-        @enderror
+    {{-- NIK & NIK Ibu (opsional untuk pasien tanpa KTP / bayi baru lahir) --}}
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div>
+            <label class="block text-xs font-semibold klinika-muted mb-1">NIK <span class="font-normal">(opsional jika tidak bawa KTP)</span></label>
+            <input type="text" name="nik" id="nikInput" value="{{ old('nik') }}"
+                   maxlength="16" inputmode="numeric" pattern="[0-9]{16}"
+                   placeholder="16 digit NIK sesuai KTP"
+                   class="w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 @error('nik') border-red-400 @else klinika-border @enderror">
+            @error('nik')
+                <p class="text-xs mt-1" style="color:#be123c">{{ $message }}</p>
+            @enderror
+        </div>
+        <div>
+            <label class="block text-xs font-semibold klinika-muted mb-1">NIK Ibu <span class="font-normal">(opsional, bayi baru lahir)</span></label>
+            <input type="text" name="mother_nik" value="{{ old('mother_nik') }}"
+                   maxlength="16" inputmode="numeric" pattern="[0-9]{16}"
+                   placeholder="16 digit NIK Ibu (bila bayi belum punya NIK)"
+                   class="w-full px-3 py-2 rounded-lg border text-sm focus:outline-none focus:ring-2 @error('mother_nik') border-red-400 @else klinika-border @enderror">
+            @error('mother_nik')
+                <p class="text-xs mt-1" style="color:#be123c">{{ $message }}</p>
+            @enderror
+        </div>
     </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">

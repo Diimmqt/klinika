@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StorePoliRequest;
+use App\Jobs\SyncSatuSehat;
+use App\Models\Clinic;
 use App\Models\Poli;
 use App\Models\Practitioner;
 use Illuminate\Http\RedirectResponse;
@@ -56,6 +58,7 @@ class PoliController extends Controller
     public function store(StorePoliRequest $request): RedirectResponse
     {
         $poli = Poli::create($request->validated());
+        SyncSatuSehat::send('poli', $poli->id, null, $poli->klinik_id, requireConnected: true);
 
         return redirect()
             ->route('polis.show', $poli)
@@ -81,10 +84,23 @@ class PoliController extends Controller
     public function update(StorePoliRequest $request, Poli $poli): RedirectResponse
     {
         $poli->update($request->validated());
+        SyncSatuSehat::send('poli', $poli->id, null, $poli->klinik_id, requireConnected: true);
 
         return redirect()
             ->route('polis.show', $poli)
             ->with('success', "Data poli '{$poli->name}' berhasil diperbarui.");
+    }
+
+    public function syncSatusehat(Poli $poli): RedirectResponse
+    {
+        $clinic = Clinic::findByCode((string) $poli->klinik_id);
+        if (! $clinic || ! $clinic->isSatusehatConnected()) {
+            return back()->with('error', 'Koneksi SATUSEHAT klinik ini belum berstatus Terhubung. Lakukan Tes Koneksi terlebih dahulu di menu Integrasi SATUSEHAT.');
+        }
+
+        SyncSatuSehat::send('poli', $poli->id, null, $poli->klinik_id);
+
+        return back()->with('success', "Sinkronisasi Location poli '{$poli->name}' dijadwalkan di latar belakang.");
     }
 
     public function toggleStatus(Poli $poli): RedirectResponse

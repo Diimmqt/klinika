@@ -23,6 +23,8 @@ class Visit extends Model
         'practitioner_id',
         'visit_date',
         'status',
+        'satusehat_encounter_id',
+        'medication_dispensed_at',
         'complaint',
         'created_by',
     ];
@@ -31,7 +33,48 @@ class Visit extends Model
     {
         return [
             'visit_date' => 'date',
+            'medication_dispensed_at' => 'datetime',
         ];
+    }
+
+    /** Dokter penanggung jawab milik klinik kunjungan ini. */
+    public function resolvePractitioner(): ?Practitioner
+    {
+        if ($this->practitioner) {
+            return $this->practitioner;
+        }
+
+        $doctor = Practitioner::withoutClinicScope()
+            ->where('klinik_id', $this->klinik_id)
+            ->where('is_active', true)
+            ->where('practitioner_type', 'dokter')
+            ->whereNotNull('satusehat_practitioner_id')
+            ->whereHas('polis', fn ($q) => $q->withoutGlobalScope('clinic')->where('polis.id', $this->poli_id))
+            ->first();
+
+        if ($doctor) {
+            $this->update(['practitioner_id' => $doctor->id]);
+            $this->setRelation('practitioner', $doctor);
+        }
+
+        return $doctor;
+    }
+
+    /** Status SATUSEHAT kunjungan ini berdasarkan mode klinik tempat kunjungan berlangsung. */
+    public function getSatusehatStateAttribute(): ?string
+    {
+        $service = app(\App\Services\Satusehat\SatuSehatSyncService::class);
+        $clinic = $this->clinic ?? Clinic::findByCode((string) $this->klinik_id);
+
+        if (! $clinic || ! $clinic->isSatusehatEnabled()) {
+            return null;
+        }
+
+        if ($this->satusehat_encounter_id) {
+            return 'Terkirim';
+        }
+
+        return $service->missingIds($this) ? 'Menunggu Kelengkapan ID/NIK' : 'Menunggu Pengiriman';
     }
 
     public function patient(): BelongsTo

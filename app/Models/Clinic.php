@@ -105,6 +105,11 @@ class Clinic extends Model
             && filled($this->satusehat_client_secret);
     }
 
+    public function isSatusehatConnected(): bool
+    {
+        return $this->isSatusehatEnabled() && $this->satusehat_connected_at !== null;
+    }
+
     public function maskedClientSecret(): ?string
     {
         if (! filled($this->satusehat_client_secret)) {

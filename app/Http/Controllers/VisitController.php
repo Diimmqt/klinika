@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreVisitRequest;
+use App\Jobs\SyncSatuSehat;
 use App\Models\Patient;
 use App\Models\Poli;
 use App\Models\Queue;
@@ -222,6 +223,9 @@ class VisitController extends Controller
             });
 
             $visit->load(['patient', 'poli', 'queue']);
+
+            // Kunjungan & antrean sudah tersimpan lokal; kirim Encounter "tiba" di latar belakang.
+            SyncSatuSehat::send('visit', $visit->id, 'arrived', $visit->klinik_id);
 
             if ($request->input('redirect_to') === 'index') {
                 return redirect()

@@ -23,7 +23,10 @@
                     <span class="px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">Nonaktif</span>
                 @endif
             </div>
-            <p class="text-sm klinika-muted mt-0.5">Kode: <span class="font-mono">{{ $poli->code }}</span> • Prefix antrean: <span class="font-mono font-semibold">{{ $poli->queue_prefix }}</span></p>
+            <p class="text-sm klinika-muted mt-0.5">
+                Kode: <span class="font-mono">{{ $poli->code }}</span> • Prefix antrean: <span class="font-mono font-semibold">{{ $poli->queue_prefix }}</span>
+                • Location SATUSEHAT: <span class="font-mono font-semibold">{{ $poli->satusehat_location_id ?: 'Belum sinkron' }}</span>
+            </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2.5">
@@ -31,6 +34,17 @@
                class="px-4 py-2 rounded-lg klinika-primary text-white text-xs font-semibold hover:opacity-90">
                 Edit poli
             </a>
+
+            @hasanyrole('super_admin|admin_klinik')
+            <form method="POST" action="{{ route('polis.sync-satusehat', $poli) }}">
+                @csrf
+                <button type="submit"
+                        class="px-4 py-2 rounded-lg border klinika-border bg-white text-xs font-semibold hover:bg-slate-50"
+                        style="color:var(--klinika-primary)">
+                    Sinkron SATUSEHAT
+                </button>
+            </form>
+            @endhasanyrole
 
             <form method="POST" action="{{ route('polis.toggle-status', $poli) }}">
                 @csrf

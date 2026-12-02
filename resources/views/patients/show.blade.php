@@ -43,13 +43,27 @@
                 {{ $patient->medical_record_number }} &bull; {{ $patient->gender_label }} &bull; @if($patient->birth_place){{ $patient->birth_place }}, @endif{{ $patient->birth_date?->translatedFormat('j F Y') }} ({{ $patient->age }} tahun)
             </p>
             <p class="text-xs klinika-muted mt-1">
-                NIK {{ $patient->nik ?? '—' }} &bull; Terdaftar sejak {{ $patient->created_at?->translatedFormat('j F Y') ?? now()->translatedFormat('j F Y') }}
+                NIK {{ $patient->nik ?? '—' }}@if($patient->mother_nik) &bull; NIK Ibu {{ $patient->mother_nik }}@endif &bull; Terdaftar sejak {{ $patient->created_at?->translatedFormat('j F Y') ?? now()->translatedFormat('j F Y') }}
             </p>
         </div>
-        <div class="shrink-0">
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
-                Tidak ada kunjungan aktif
-            </span>
+        <div class="shrink-0 flex flex-wrap items-center gap-2">
+            @if($patient->needs_ihs)
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
+                    Belum Sinkron IHS
+                </span>
+                @can('patient.update')
+                <form method="POST" action="{{ route('patients.sync-ihs', $patient) }}">
+                    @csrf
+                    <button type="submit" class="px-3 py-1 rounded-lg border klinika-border bg-white text-xs font-semibold hover:bg-slate-50" style="color:var(--klinika-primary)">
+                        Cari Ulang IHS
+                    </button>
+                </form>
+                @endcan
+            @else
+                <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 font-mono">
+                    IHS: {{ $patient->satusehat_ihs_number }}
+                </span>
+            @endif
         </div>
     </div>
 

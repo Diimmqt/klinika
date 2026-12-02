@@ -3,7 +3,13 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SyncSatuSehat;
 use App\Models\Clinic;
+use App\Models\Patient;
+use App\Models\Poli;
+use App\Models\Practitioner;
+use App\Models\SatuSehatSyncLog;
+use App\Models\Visit;
 use App\Services\Satusehat\SatusehatClient;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -91,12 +97,67 @@ class ClinicSatusehatController extends Controller
     /**
      * Halaman Pengaturan Integrasi SATUSEHAT khusus untuk Admin Klinik masing-masing fasyankes.
      */
-    public function satusehatIndex(): View
+    public function satusehatIndex(Request $request): View
     {
         $clinic = $this->resolveManagedClinic();
         $endpoints = config('services.satusehat.environments', []);
 
-        return view('admin.satusehat.index', compact('clinic', 'endpoints'));
+        $status = $request->input('status');
+        $resource = $request->input('resource');
+
+        $logs = SatuSehatSyncLog::forClinic($clinic->code)
+            ->when($status, fn ($q) => $q->where('status', $status))
+            ->when($resource, fn ($q) => $q->where('resource_type', $resource))
+            ->latest()
+            ->paginate(15)
+            ->withQueryString();
+
+        $syncStats = [
+            'synced' => SatuSehatSyncLog::forClinic($clinic->code)->where('status', 'synced')->count(),
+            'pending' => SatuSehatSyncLog::forClinic($clinic->code)->where('status', 'pending')->count(),
+            'failed' => SatuSehatSyncLog::forClinic($clinic->code)->where('status', 'failed')->count(),
+            'patients_ihs' => Patient::forClinic($clinic->code)->whereNotNull('satusehat_ihs_number')->count(),
+            'patients_total' => Patient::forClinic($clinic->code)->count(),
+            'polis_mapped' => Poli::forClinic($clinic->code)->whereNotNull('satusehat_location_id')->count(),
+            'polis_total' => Poli::forClinic($clinic->code)->count(),
+            'practitioners_ihs' => Practitioner::forClinic($clinic->code)->whereNotNull('satusehat_practitioner_id')->count(),
+            'practitioners_total' => Practitioner::forClinic($clinic->code)->count(),
+        ];
+
+        $visits = Visit::forClinic($clinic->code)
+            ->with([
+                'patient' => fn ($q) => $q->withoutGlobalScope('clinic'),
+                'poli' => fn ($q) => $q->withoutGlobalScope('clinic'),
+            ])
+            ->latest('id')
+            ->limit(20)
+            ->get();
+
+        $counts = SatuSehatSyncLog::forClinic($clinic->code)
+            ->where('local_type', Visit::class)
+            ->whereIn('local_id', $visits->pluck('id'))
+            ->selectRaw('local_id, status, count(*) as total')
+            ->groupBy('local_id', 'status')
+            ->get()
+            ->groupBy('local_id');
+
+        $visitRows = $visits->map(fn (Visit $v) => [
+            'visit' => $v,
+            'state' => $clinic->isSatusehatEnabled() ? $v->satusehat_state : null,
+            'synced' => (int) ($counts[$v->id]?->firstWhere('status', 'synced')?->total ?? 0),
+            'pending' => (int) ($counts[$v->id]?->firstWhere('status', 'pending')?->total ?? 0),
+            'failed' => (int) ($counts[$v->id]?->firstWhere('status', 'failed')?->total ?? 0),
+        ]);
+
+        return view('admin.satusehat.index', compact(
+            'clinic',
+            'endpoints',
+            'logs',
+            'syncStats',
+            'visitRows',
+            'status',
+            'resource'
+        ));
     }
 
     /**
@@ -188,6 +249,78 @@ class ClinicSatusehatController extends Controller
             ->route('admin.satusehat.index')
             ->with('error', 'Tes koneksi gagal: '.$result['message'])
             ->with('satusehat_test_result', $result);
+    }
+
+    public function satusehatSyncLocations(): RedirectResponse
+    {
+        $clinic = $this->resolveManagedClinic();
+        if (! $clinic->isSatusehatConnected()) {
+            return redirect()->route('admin.satusehat.index')
+                ->with('error', 'Status koneksi SATUSEHAT klinik belum Terhubung. Lakukan Tes Koneksi terlebih dahulu.');
+        }
+
+        $polis = Poli::forClinic($clinic->code)->whereNull('satusehat_location_id')->where('is_active', true)->get();
+        foreach ($polis as $poli) {
+            SyncSatuSehat::send('poli', $poli->id, null, $clinic->code);
+        }
+
+        return redirect()->route('admin.satusehat.index')
+            ->with('success', "Sinkronisasi Location {$polis->count()} poli dijadwalkan di latar belakang.");
+    }
+
+    public function satusehatSyncPending(): RedirectResponse
+    {
+        $clinic = $this->resolveManagedClinic();
+        if (! $clinic->isSatusehatEnabled()) {
+            return redirect()->route('admin.satusehat.index')
+                ->with('error', 'Integrasi SATUSEHAT klinik belum diaktifkan.');
+        }
+
+        $ids = SatuSehatSyncLog::forClinic($clinic->code)
+            ->whereIn('status', ['pending', 'failed'])
+            ->where('attempts', '<', 5)
+            ->orderBy('id')
+            ->limit(50)
+            ->pluck('id');
+
+        foreach ($ids as $id) {
+            SyncSatuSehat::send('log', $id, null, $clinic->code);
+        }
+
+        return redirect()->route('admin.satusehat.index')
+            ->with('success', "{$ids->count()} item antrean dijadwalkan untuk dikirim ulang di latar belakang.");
+    }
+
+    public function satusehatRetryLog(SatuSehatSyncLog $log): RedirectResponse
+    {
+        $clinic = $this->resolveManagedClinic();
+        abort_unless($log->klinik_id === $clinic->code, 403);
+
+        if (! $clinic->isSatusehatEnabled()) {
+            return redirect()->route('admin.satusehat.index')
+                ->with('error', 'Integrasi SATUSEHAT klinik belum diaktifkan.');
+        }
+
+        SyncSatuSehat::send('log', $log->id, null, $clinic->code);
+
+        return redirect()->route('admin.satusehat.index')
+            ->with('success', "{$log->resource_type} #{$log->id} dijadwalkan untuk dikirim ulang.");
+    }
+
+    public function satusehatRetryVisit(Visit $visit): RedirectResponse
+    {
+        $clinic = $this->resolveManagedClinic();
+        abort_unless($visit->klinik_id === $clinic->code, 403);
+
+        if (! $clinic->isSatusehatEnabled()) {
+            return redirect()->route('admin.satusehat.index')
+                ->with('error', 'Integrasi SATUSEHAT klinik belum diaktifkan.');
+        }
+
+        SyncSatuSehat::send('visit', $visit->id, 'all', $clinic->code);
+
+        return redirect()->route('admin.satusehat.index')
+            ->with('success', "Kunjungan {$visit->visit_number} dijadwalkan untuk dikirim ulang.");
     }
 
     private function resolveManagedClinic(): Clinic

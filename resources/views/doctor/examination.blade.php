@@ -390,6 +390,11 @@
                         </button>
                     </div>
 
+                    <datalist id="kfaList">
+                        @foreach (\App\Services\Satusehat\SatuSehatSyncService::COMMON_KFA as $kfa)
+                            <option value="{{ $kfa['code'] }}">{{ $kfa['name'] }}</option>
+                        @endforeach
+                    </datalist>
                     <div class="space-y-2.5" id="prescriptionRowsContainer">
                         @if (!empty($prescriptions))
                             @foreach ($prescriptions as $rx)
@@ -397,6 +402,7 @@
                                     <div class="col-span-12 sm:col-span-4">
                                         <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Nama Obat & Kekuatan</label>
                                         <input type="text" name="prescriptions[][medicine_name]" value="{{ $rx['medicine_name'] ?? '' }}" placeholder="Contoh: Paracetamol 500mg" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800">
+                                        <input type="text" name="prescriptions[][kfa_code]" value="{{ $rx['kfa_code'] ?? '' }}" list="kfaList" placeholder="Kode KFA (untuk SATUSEHAT)" class="mt-1 w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-mono text-slate-700">
                                     </div>
                                     <div class="col-span-4 sm:col-span-2">
                                         <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Dosis</label>
@@ -424,6 +430,7 @@
                                 <div class="col-span-12 sm:col-span-4">
                                     <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Nama Obat & Kekuatan</label>
                                     <input type="text" name="prescriptions[][medicine_name]" placeholder="Contoh: Paracetamol 500mg tablet" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800">
+                                    <input type="text" name="prescriptions[][kfa_code]" list="kfaList" placeholder="Kode KFA (untuk SATUSEHAT)" class="mt-1 w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-mono text-slate-700">
                                 </div>
                                 <div class="col-span-4 sm:col-span-2">
                                     <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Dosis</label>
@@ -688,6 +695,7 @@ function addPrescriptionRow() {
         <div class="col-span-12 sm:col-span-4">
             <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Nama Obat & Kekuatan</label>
             <input type="text" name="prescriptions[][medicine_name]" placeholder="Nama obat" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800">
+            <input type="text" name="prescriptions[][kfa_code]" list="kfaList" placeholder="Kode KFA (untuk SATUSEHAT)" class="mt-1 w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-mono text-slate-700">
         </div>
         <div class="col-span-4 sm:col-span-2">
             <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Dosis</label>
@@ -711,6 +719,17 @@ function addPrescriptionRow() {
     `;
     container.appendChild(row);
 }
+
+// Beri indeks eksplisit pada baris dinamis agar PHP tidak memecah field menjadi elemen terpisah.
+document.addEventListener('submit', function (e) {
+    [['prescription-row', 'prescriptions'], ['action-row', 'actions']].forEach(function (pair) {
+        e.target.querySelectorAll('.' + pair[0]).forEach(function (row, i) {
+            row.querySelectorAll('input').forEach(function (inp) {
+                inp.name = inp.name.replace(pair[1] + '[][', pair[1] + '[' + i + '][');
+            });
+        });
+    });
+}, true);
 </script>
 @endsection
 

@@ -22,6 +22,7 @@ class StorePractitionerRequest extends FormRequest
 
         return [
             'name' => ['required', 'string', 'max:150'],
+            'nik' => ['nullable', 'digits:16'],
             'practitioner_type' => ['required', 'string', Rule::in(array_keys(Practitioner::PROFESSIONS))],
             'poli_ids' => ['nullable', 'array'],
             'poli_ids.*' => ['integer', Rule::exists('polis', 'id')],
@@ -40,6 +41,7 @@ class StorePractitionerRequest extends FormRequest
     {
         return [
             'name' => 'nama tenaga kesehatan',
+            'nik' => 'NIK',
             'practitioner_type' => 'profesi',
             'poli_ids' => 'poli penugasan',
             'user_id' => 'akun pengguna',
@@ -59,6 +61,7 @@ class StorePractitionerRequest extends FormRequest
 
         $this->merge([
             'name' => trim((string) $this->input('name')),
+            'nik' => $this->filled('nik') ? preg_replace('/\D/', '', (string) $this->input('nik')) : null,
             'practitioner_type' => strtolower(trim((string) $this->input('practitioner_type'))),
             'poli_ids' => $poliIds,
             'user_id' => $this->filled('user_id') ? $this->input('user_id') : null,

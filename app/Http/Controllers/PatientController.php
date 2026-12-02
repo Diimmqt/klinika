@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StorePatientRequest;
 use App\Http\Requests\UpdatePatientRequest;
+use App\Jobs\SyncSatuSehat;
+use App\Models\Clinic;
 use App\Models\Patient;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
@@ -115,6 +117,8 @@ class PatientController extends Controller
                 ]));
             });
 
+            SyncSatuSehat::send('patient', $patient->id, null, $patient->klinik_id);
+
             return redirect()
                 ->route('patients.show', $patient)
                 ->with('success', "Pasien '{$patient->name}' berhasil didaftarkan dengan No. RM {$patient->medical_record_number}.");
@@ -153,6 +157,10 @@ class PatientController extends Controller
         try {
             $patient->update($request->validated());
 
+            if ($patient->needs_ihs) {
+                SyncSatuSehat::send('patient', $patient->id, null, $patient->klinik_id);
+            }
+
             return redirect()
                 ->route('patients.show', $patient)
                 ->with('success', "Data pasien '{$patient->name}' berhasil diperbarui.");
@@ -161,6 +169,27 @@ class PatientController extends Controller
                 ->withInput()
                 ->with('error', 'Gagal memperbarui data pasien: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Tombol "Cari Ulang IHS": dipakai saat NIK/NIK Ibu baru dilengkapi atau pencarian sebelumnya gagal.
+     */
+    public function syncIhs(Patient $patient): RedirectResponse
+    {
+        abort_unless(auth()->user()?->can('patient.update'), 403, 'Akses ditolak: Anda tidak memiliki izin mengubah data pasien.');
+
+        $clinic = Clinic::findByCode((string) $patient->klinik_id);
+        if (! $clinic || ! $clinic->isSatusehatEnabled()) {
+            return back()->with('error', 'Integrasi SATUSEHAT untuk klinik ini belum diaktifkan.');
+        }
+
+        if (empty($patient->nik) && empty($patient->mother_nik)) {
+            return back()->with('error', 'Lengkapi NIK pasien (atau NIK ibu untuk bayi baru lahir) terlebih dahulu.');
+        }
+
+        SyncSatuSehat::send('patient', $patient->id, null, $patient->klinik_id);
+
+        return back()->with('success', 'Pencarian IHS Number dijadwalkan di latar belakang.');
     }
 
     /**

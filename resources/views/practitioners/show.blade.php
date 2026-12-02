@@ -37,6 +37,17 @@
                 Edit data
             </a>
 
+            @hasanyrole('super_admin|admin_klinik')
+            <form method="POST" action="{{ route('practitioners.sync-satusehat', $practitioner) }}">
+                @csrf
+                <button type="submit"
+                        class="px-4 py-2 rounded-lg border klinika-border bg-white text-xs font-semibold hover:bg-slate-50"
+                        style="color:var(--klinika-primary)">
+                    Sinkron SATUSEHAT
+                </button>
+            </form>
+            @endhasanyrole
+
             <form method="POST" action="{{ route('practitioners.toggle-status', $practitioner) }}">
                 @csrf
                 @method('PATCH')
@@ -69,7 +80,8 @@
         </div>
         <div class="klinika-card p-5">
             <p class="text-xs klinika-muted font-medium">ID SATUSEHAT</p>
-            <p class="text-sm font-semibold font-mono mt-1.5" style="color:var(--klinika-text)">{{ $practitioner->satusehat_practitioner_id ?: '—' }}</p>
+            <p class="text-sm font-semibold font-mono mt-1.5" style="color:var(--klinika-text)">{{ $practitioner->satusehat_practitioner_id ?: 'Belum sinkron' }}</p>
+            <p class="text-[11px] klinika-muted mt-1">NIK: {{ $practitioner->nik ?: '—' }}</p>
         </div>
         <div class="klinika-card p-5">
             <p class="text-xs klinika-muted font-medium">Total Kunjungan Ditangani</p>

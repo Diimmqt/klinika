@@ -94,6 +94,14 @@
                         <span class="text-slate-400 block">Waktu Registrasi:</span>
                         <span class="font-semibold text-slate-800">{{ $visit->created_at ? $visit->created_at->format('d/m/Y H:i') : '-' }} WIB</span>
                     </div>
+                    @if ($visit->satusehat_state)
+                    <div class="col-span-2">
+                        <span class="text-slate-400 block">Status SATUSEHAT:</span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold mt-0.5 {{ $visit->satusehat_state === 'Terkirim' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">
+                            {{ $visit->satusehat_state }}@if($visit->satusehat_encounter_id) ({{ $visit->satusehat_encounter_id }})@endif
+                        </span>
+                    </div>
+                    @endif
                 </div>
 
                 @if ($visit->complaint)

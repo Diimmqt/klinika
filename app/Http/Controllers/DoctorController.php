@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SyncSatuSehat;
 use App\Models\Patient;
 use App\Models\Poli;
+use App\Models\Practitioner;
 use App\Models\Queue;
 use App\Models\Visit;
 use Illuminate\Http\RedirectResponse;
@@ -208,6 +210,7 @@ class DoctorController extends Controller
                 'actions.*.notes' => 'nullable|string|max:500',
                 'prescriptions' => 'nullable|array',
                 'prescriptions.*.medicine_name' => 'nullable|string|max:255',
+                'prescriptions.*.kfa_code' => 'nullable|string|max:30',
                 'prescriptions.*.dose' => 'nullable|string|max:100',
                 'prescriptions.*.frequency' => 'nullable|string|max:100',
                 'prescriptions.*.instruction' => 'nullable|string|max:255',
@@ -283,6 +286,7 @@ class DoctorController extends Controller
                         if ($medName !== '') {
                             $prescriptionsList[] = [
                                 'medicine_name' => $medName,
+                                'kfa_code' => trim((string) ($rx['kfa_code'] ?? '')),
                                 'dose' => trim((string) ($rx['dose'] ?? '')),
                                 'frequency' => trim((string) ($rx['frequency'] ?? '')),
                                 'instruction' => trim((string) ($rx['instruction'] ?? '')),
@@ -321,6 +325,15 @@ class DoctorController extends Controller
                 ]);
 
                 if ($action === 'submit') {
+                    if (! $queue->visit->practitioner_id) {
+                        $queue->visit->update([
+                            'practitioner_id' => Practitioner::withoutClinicScope()
+                                ->where('klinik_id', $queue->visit->klinik_id)
+                                ->where('user_id', auth()->id())
+                                ->value('id'),
+                        ]);
+                    }
+
                     // Update antrean menjadi selesai
                     $queue->updateStatus('selesai', auth()->id());
                 } else {
@@ -333,6 +346,9 @@ class DoctorController extends Controller
 
             $patientName = $queue->visit->patient->name;
             if ($action === 'submit') {
+                SyncSatuSehat::send('visit', $queue->visit_id, 'doctor', $queue->visit->klinik_id);
+                SyncSatuSehat::send('visit', $queue->visit_id, 'finish', $queue->visit->klinik_id);
+
                 return redirect()
                     ->route('dokter.index')
                     ->with('success', "Pemeriksaan medis pasien {$patientName} ({$queue->queue_code}) berhasil diselesaikan.");

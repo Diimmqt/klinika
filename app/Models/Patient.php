@@ -31,6 +31,7 @@ class Patient extends Model
         'klinik_id',
         'medical_record_number',
         'nik',
+        'mother_nik',
         'name',
         'gender',
         'birth_place',
@@ -56,6 +57,11 @@ class Patient extends Model
         return [
             'birth_date' => 'date',
         ];
+    }
+
+    public function getNeedsIhsAttribute(): bool
+    {
+        return empty($this->satusehat_ihs_number);
     }
 
     /**

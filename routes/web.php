@@ -12,6 +12,7 @@ use App\Http\Controllers\Auth\ActivateAccountController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\CashierController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DispenseController;
 use App\Http\Controllers\DoctorController;
 use App\Http\Controllers\NurseController;
 use App\Http\Controllers\PatientController;
@@ -46,6 +47,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/', fn () => redirect()->route('dashboard'));
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
+    Route::post('patients/{patient}/cari-ihs', [PatientController::class, 'syncIhs'])->name('patients.sync-ihs');
     Route::resource('patients', PatientController::class);
     Route::get('/patients/{patient}/visits/create', [VisitController::class, 'createForPatient'])->name('patients.visits.create');
 
@@ -58,6 +60,13 @@ Route::middleware('auth')->group(function () {
 
     Route::prefix('pendaftaran')->name('pendaftaran.')->group(function () {
         Route::get('/', [PendaftaranController::class, 'dashboard'])->name('dashboard');
+    });
+
+    Route::post('apoteker/kunjungan/{visit}/serahkan', [DispenseController::class, 'store'])->name('apoteker.dispense');
+
+    Route::middleware('role:super_admin|admin_klinik')->group(function () {
+        Route::post('poli/{poli}/sync-satusehat', [PoliController::class, 'syncSatusehat'])->name('polis.sync-satusehat');
+        Route::post('tenaga-kesehatan/{practitioner}/sync-satusehat', [PractitionerController::class, 'syncSatusehat'])->name('practitioners.sync-satusehat');
     });
 
     Route::prefix('perawat')->name('perawat.')->group(function () {
@@ -111,6 +120,10 @@ Route::middleware('auth')->group(function () {
         Route::get('satusehat', [ClinicSatusehatController::class, 'satusehatIndex'])->name('satusehat.index');
         Route::put('satusehat', [ClinicSatusehatController::class, 'satusehatUpdate'])->name('satusehat.update');
         Route::post('satusehat/test', [ClinicSatusehatController::class, 'satusehatTest'])->name('satusehat.test');
+        Route::post('satusehat/sync-locations', [ClinicSatusehatController::class, 'satusehatSyncLocations'])->name('satusehat.sync-locations');
+        Route::post('satusehat/sync-pending', [ClinicSatusehatController::class, 'satusehatSyncPending'])->name('satusehat.sync-pending');
+        Route::post('satusehat/logs/{log}/retry', [ClinicSatusehatController::class, 'satusehatRetryLog'])->name('satusehat.retry');
+        Route::post('satusehat/visits/{visit}/retry', [ClinicSatusehatController::class, 'satusehatRetryVisit'])->name('satusehat.retry-visit');
         Route::get('settings', [SettingController::class, 'index'])->name('settings.index');
         Route::post('settings', [SettingController::class, 'update'])->name('settings.update');
     });

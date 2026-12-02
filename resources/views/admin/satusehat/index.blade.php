@@ -220,6 +220,191 @@
 
     </div>
 
+    {{-- Tahap 8: Ringkasan & Panel Pemantauan Sinkronisasi per Klinik --}}
+    <div class="space-y-4 pt-2">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h3 class="font-bold text-base" style="color:var(--klinika-text)">Pemantauan &amp; Kirim Ulang Sinkronisasi ({{ $clinic->code }})</h3>
+                <p class="text-xs klinika-muted">Pengiriman berjalan di latar belakang (<code class="px-1.5 py-0.5 rounded bg-slate-100 font-mono">php artisan queue:work</code>).</p>
+            </div>
+            @if($clinic->isSatusehatEnabled())
+            <div class="flex flex-wrap gap-2">
+                <form method="POST" action="{{ route('admin.satusehat.sync-locations') }}">
+                    @csrf
+                    <button type="submit" class="px-3 py-2 rounded-md border text-xs font-semibold bg-white hover:bg-slate-50 cursor-pointer" style="border-color:var(--klinika-border);color:var(--klinika-text)">
+                        Sinkronkan Location Poli
+                    </button>
+                </form>
+                <form method="POST" action="{{ route('admin.satusehat.sync-pending') }}">
+                    @csrf
+                    <button type="submit" class="px-3 py-2 rounded-md text-xs font-semibold text-white klinika-primary cursor-pointer">
+                        Proses Antrean Pending
+                    </button>
+                </form>
+            </div>
+            @endif
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-6 gap-3">
+            <div class="klinika-card p-4">
+                <p class="text-[11px] klinika-muted">Terkirim</p>
+                <p class="text-xl font-bold mt-1 text-emerald-700">{{ $syncStats['synced'] }}</p>
+            </div>
+            <div class="klinika-card p-4">
+                <p class="text-[11px] klinika-muted">Menunggu</p>
+                <p class="text-xl font-bold mt-1 text-amber-600">{{ $syncStats['pending'] }}</p>
+            </div>
+            <div class="klinika-card p-4">
+                <p class="text-[11px] klinika-muted">Gagal</p>
+                <p class="text-xl font-bold mt-1 text-rose-600">{{ $syncStats['failed'] }}</p>
+            </div>
+            <div class="klinika-card p-4">
+                <p class="text-[11px] klinika-muted">Pasien ber-IHS</p>
+                <p class="text-xl font-bold mt-1" style="color:var(--klinika-primary)">{{ $syncStats['patients_ihs'] }}/{{ $syncStats['patients_total'] }}</p>
+            </div>
+            <div class="klinika-card p-4">
+                <p class="text-[11px] klinika-muted">Poli ber-Location</p>
+                <p class="text-xl font-bold mt-1" style="color:var(--klinika-primary)">{{ $syncStats['polis_mapped'] }}/{{ $syncStats['polis_total'] }}</p>
+            </div>
+            <div class="klinika-card p-4">
+                <p class="text-[11px] klinika-muted">Nakes ber-IHS</p>
+                <p class="text-xl font-bold mt-1" style="color:var(--klinika-primary)">{{ $syncStats['practitioners_ihs'] }}/{{ $syncStats['practitioners_total'] }}</p>
+            </div>
+        </div>
+
+        {{-- Daftar Status Sinkronisasi Kunjungan --}}
+        <div class="klinika-card overflow-hidden">
+            <div class="px-5 py-4 border-b klinika-border">
+                <h4 class="font-semibold text-sm" style="color:var(--klinika-text)">Status Sinkronisasi Kunjungan</h4>
+                <p class="text-xs klinika-muted mt-0.5">20 kunjungan terbaru milik {{ $clinic->name }}. Klik Kirim Ulang (Retry) jika NIK pasien baru dilengkapi atau koneksi sempat terganggu.</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                    <thead class="bg-slate-50 border-b klinika-border text-slate-600">
+                        <tr>
+                            <th class="px-4 py-3">Kunjungan</th>
+                            <th class="px-4 py-3">Pasien</th>
+                            <th class="px-4 py-3">Poli</th>
+                            <th class="px-4 py-3">Status SATUSEHAT</th>
+                            <th class="px-4 py-3">Resource</th>
+                            <th class="px-4 py-3 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse($visitRows as $row)
+                        <tr>
+                            <td class="px-4 py-3 font-mono font-semibold">{{ $row['visit']->visit_number }}</td>
+                            <td class="px-4 py-3">{{ $row['visit']->patient?->name ?? '—' }}</td>
+                            <td class="px-4 py-3">{{ $row['visit']->poli?->name ?? '—' }}</td>
+                            <td class="px-4 py-3">
+                                @if($row['state'])
+                                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $row['state'] === 'Terkirim' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800' }}">{{ $row['state'] }}</span>
+                                @else
+                                    <span class="klinika-muted">Nonaktif</span>
+                                @endif
+                            </td>
+                            <td class="px-4 py-3 klinika-muted">
+                                <span class="text-emerald-700">{{ $row['synced'] }} terkirim</span> •
+                                <span class="text-amber-700">{{ $row['pending'] }} menunggu</span> •
+                                <span class="text-rose-700">{{ $row['failed'] }} gagal</span>
+                            </td>
+                            <td class="px-4 py-3 text-right">
+                                @if($clinic->isSatusehatEnabled() && ($row['state'] !== 'Terkirim' || $row['pending'] || $row['failed']))
+                                <form method="POST" action="{{ route('admin.satusehat.retry-visit', $row['visit']) }}">
+                                    @csrf
+                                    <button type="submit" class="px-2.5 py-1 rounded border text-[11px] font-semibold hover:bg-slate-50 cursor-pointer" style="border-color:var(--klinika-border)">
+                                        Kirim Ulang (Retry)
+                                    </button>
+                                </form>
+                                @elseif($row['state'] === 'Terkirim')
+                                    <span class="text-emerald-700 font-medium">Selesai</span>
+                                @else
+                                    <span class="klinika-muted">—</span>
+                                @endif
+                            </td>
+                        </tr>
+                        @empty
+                        <tr><td colspan="6" class="px-4 py-6 text-center klinika-muted">Belum ada kunjungan di klinik ini.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {{-- Log Resource FHIR --}}
+        <div class="klinika-card overflow-hidden">
+            <div class="px-5 py-4 border-b klinika-border flex flex-wrap items-center justify-between gap-3">
+                <h4 class="font-semibold text-sm" style="color:var(--klinika-text)">Log Pengiriman FHIR R4</h4>
+                <form method="GET" class="flex items-center gap-2 text-xs">
+                    <select name="resource" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded border klinika-border bg-white">
+                        <option value="">Semua Resource</option>
+                        @foreach(['Patient','Practitioner','Location','Encounter','Condition','Observation','Procedure','Medication','MedicationRequest','MedicationDispense'] as $r)
+                            <option value="{{ $r }}" @selected($resource === $r)>{{ $r }}</option>
+                        @endforeach
+                    </select>
+                    <select name="status" onchange="this.form.submit()" class="px-2.5 py-1.5 rounded border klinika-border bg-white">
+                        <option value="">Semua Status</option>
+                        @foreach(['synced','pending','failed'] as $st)
+                            <option value="{{ $st }}" @selected($status === $st)>{{ ucfirst($st) }}</option>
+                        @endforeach
+                    </select>
+                </form>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs text-left">
+                    <thead class="bg-slate-50 border-b klinika-border text-slate-600">
+                        <tr>
+                            <th class="px-4 py-3">Waktu</th>
+                            <th class="px-4 py-3">Resource</th>
+                            <th class="px-4 py-3">ID SATUSEHAT</th>
+                            <th class="px-4 py-3">Status</th>
+                            <th class="px-4 py-3">Detail / Error</th>
+                            <th class="px-4 py-3 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse($logs as $log)
+                        <tr>
+                            <td class="px-4 py-3 whitespace-nowrap klinika-muted">{{ $log->updated_at?->format('d/m/Y H:i') }}</td>
+                            <td class="px-4 py-3 font-mono font-semibold">{{ $log->resource_type }} <span class="klinika-muted font-normal">#{{ $log->local_id }}</span></td>
+                            <td class="px-4 py-3 font-mono text-[11px]">{{ $log->satusehat_id ?? '—' }}</td>
+                            <td class="px-4 py-3">
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold {{ $log->status === 'synced' ? 'bg-emerald-100 text-emerald-800' : ($log->status === 'pending' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800') }}">
+                                    {{ strtoupper($log->status) }} ({{ $log->attempts }}x)
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 max-w-sm">
+                                @if($log->error_message)
+                                    <p class="text-rose-700 truncate" title="{{ $log->error_message }}">{{ $log->error_message }}</p>
+                                @endif
+                            </td>
+                            <td class="px-4 py-3 text-right">
+                                @if($log->status !== 'synced' && $clinic->isSatusehatEnabled())
+                                <form method="POST" action="{{ route('admin.satusehat.retry', $log) }}">
+                                    @csrf
+                                    <button type="submit" class="px-2.5 py-1 rounded border text-[11px] font-semibold hover:bg-slate-50 cursor-pointer" style="border-color:var(--klinika-border)">
+                                        Kirim Ulang
+                                    </button>
+                                </form>
+                                @elseif($log->status === 'synced')
+                                    <span class="text-emerald-700 font-medium">Selesai</span>
+                                @else
+                                    <span class="klinika-muted">—</span>
+                                @endif
+                            </td>
+                        </tr>
+                        @empty
+                        <tr><td colspan="6" class="px-4 py-6 text-center klinika-muted">Belum ada log sinkronisasi untuk klinik ini.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            @if($logs->hasPages())
+            <div class="px-5 py-3 border-t klinika-border">{{ $logs->links() }}</div>
+            @endif
+        </div>
+    </div>
+
     <div class="flex items-center gap-4 text-[11px] klinika-muted border-t pt-4" style="border-color:var(--klinika-border)">
         <span>Data simulasi • Bukan data pasien nyata</span>
         <span>|</span>

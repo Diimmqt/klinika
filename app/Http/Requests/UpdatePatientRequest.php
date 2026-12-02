@@ -34,6 +34,10 @@ class UpdatePatientRequest extends FormRequest
                 'digits:16',
                 Rule::unique('patients', 'nik')->where('klinik_id', $klinikId)->ignore($patientId),
             ],
+            'mother_nik' => [
+                'nullable',
+                'digits:16',
+            ],
             'name' => [
                 'required',
                 'string',

@@ -82,11 +82,23 @@
                     <label for="nik" class="block text-xs font-semibold mb-1.5" style="color:var(--klinika-text)">
                         NIK <span class="text-rose-500">*</span>
                     </label>
-                    <input type="text" id="nik" name="nik" value="{{ old('nik', $patient->nik) }}" required maxlength="16"
+                    <input type="text" id="nik" name="nik" value="{{ old('nik', $patient->nik) }}" maxlength="16"
                            class="w-full px-3.5 py-2.5 rounded-md border text-sm outline-none transition-colors @error('nik') border-rose-500 @enderror"
                            style="border-color:var(--klinika-border);background:#fff;color:var(--klinika-text)"
                            onfocus="this.style.borderColor='var(--klinika-primary)'" onblur="this.style.borderColor='var(--klinika-border)'">
                     @error('nik')<p class="text-[11px] text-rose-600 mt-1">{{ $message }}</p>@enderror
+                </div>
+
+                {{-- NIK Ibu (bayi baru lahir) --}}
+                <div>
+                    <label for="mother_nik" class="block text-xs font-semibold mb-1.5" style="color:var(--klinika-text)">
+                        NIK Ibu <span class="font-normal klinika-muted">(opsional, bayi baru lahir)</span>
+                    </label>
+                    <input type="text" id="mother_nik" name="mother_nik" value="{{ old('mother_nik', $patient->mother_nik) }}" maxlength="16"
+                           class="w-full px-3.5 py-2.5 rounded-md border text-sm outline-none transition-colors @error('mother_nik') border-rose-500 @enderror"
+                           style="border-color:var(--klinika-border);background:#fff;color:var(--klinika-text)"
+                           onfocus="this.style.borderColor='var(--klinika-primary)'" onblur="this.style.borderColor='var(--klinika-border)'">
+                    @error('mother_nik')<p class="text-[11px] text-rose-600 mt-1">{{ $message }}</p>@enderror
                 </div>
 
                 {{-- Nama lengkap --}}

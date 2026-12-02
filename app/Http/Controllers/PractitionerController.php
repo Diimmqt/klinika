@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\StorePractitionerRequest;
+use App\Jobs\SyncSatuSehat;
+use App\Models\Clinic;
 use App\Models\Poli;
 use App\Models\Practitioner;
 use App\Models\User;
@@ -98,6 +100,8 @@ class PractitionerController extends Controller
             return $practitioner;
         });
 
+        SyncSatuSehat::send('practitioner', $practitioner->id, null, $practitioner->klinik_id, requireConnected: true);
+
         return redirect()
             ->route('practitioners.show', $practitioner)
             ->with('success', "Data tenaga kesehatan '{$practitioner->name}' berhasil ditambahkan.");
@@ -145,9 +149,27 @@ class PractitionerController extends Controller
             $practitioner->syncPoliAssignments($request->input('poli_ids', []));
         });
 
+        SyncSatuSehat::send('practitioner', $practitioner->id, null, $practitioner->klinik_id, requireConnected: true);
+
         return redirect()
             ->route('practitioners.show', $practitioner)
             ->with('success', "Data tenaga kesehatan '{$practitioner->name}' berhasil diperbarui.");
+    }
+
+    public function syncSatusehat(Practitioner $practitioner): RedirectResponse
+    {
+        $clinic = Clinic::findByCode((string) $practitioner->klinik_id);
+        if (! $clinic || ! $clinic->isSatusehatConnected()) {
+            return back()->with('error', 'Koneksi SATUSEHAT klinik ini belum berstatus Terhubung. Lakukan Tes Koneksi terlebih dahulu di menu Integrasi SATUSEHAT.');
+        }
+
+        if (empty($practitioner->nik)) {
+            return back()->with('error', 'Isi NIK 16 digit tenaga kesehatan terlebih dahulu.');
+        }
+
+        SyncSatuSehat::send('practitioner', $practitioner->id, null, $practitioner->klinik_id);
+
+        return back()->with('success', "Pencarian Practitioner ID '{$practitioner->name}' dijadwalkan di latar belakang.");
     }
 
     public function toggleStatus(Practitioner $practitioner): RedirectResponse

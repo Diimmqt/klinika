@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SyncSatuSehat;
 use App\Models\Poli;
 use App\Models\Queue;
 use App\Models\Visit;
@@ -225,6 +226,8 @@ class NurseController extends Controller
 
             $patientName = $queue->visit->patient->name;
             if ($action === 'submit') {
+                SyncSatuSehat::send('visit', $queue->visit_id, 'inprogress', $queue->visit->klinik_id);
+
                 return redirect()
                     ->route('perawat.index')
                     ->with('success', "Pemeriksaan awal pasien {$patientName} ({$queue->queue_code}) berhasil disimpan dan dikirim ke antrean dokter.");

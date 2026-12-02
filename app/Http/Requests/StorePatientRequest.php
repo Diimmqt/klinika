@@ -26,6 +26,10 @@ class StorePatientRequest extends FormRequest
                 'nullable',
                 'digits:16',
             ],
+            'mother_nik' => [
+                'nullable',
+                'digits:16',
+            ],
             'name' => [
                 'required',
                 'string',

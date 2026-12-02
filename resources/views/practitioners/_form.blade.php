@@ -45,7 +45,25 @@
     </div>
 </div>
 
-<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+<div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+    <div>
+        <label for="nik" class="block text-xs font-semibold mb-1.5" style="color:var(--klinika-text)">
+            NIK (16 digit — untuk SATUSEHAT)
+        </label>
+        <input type="text"
+               id="nik"
+               name="nik"
+               maxlength="16"
+               inputmode="numeric"
+               value="{{ old('nik', $practitioner->nik ?? '') }}"
+               placeholder="16 digit NIK"
+               class="w-full px-3.5 py-2.5 rounded-lg border klinika-border text-sm bg-white focus:outline-none"
+               style="color:var(--klinika-text)">
+        @error('nik')
+            <p class="text-xs text-rose-600 mt-1">{{ $message }}</p>
+        @enderror
+    </div>
+
     <div>
         <label for="str_number" class="block text-xs font-semibold mb-1.5" style="color:var(--klinika-text)">
             Nomor STR

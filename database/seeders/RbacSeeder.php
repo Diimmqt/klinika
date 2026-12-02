@@ -65,6 +65,9 @@ class RbacSeeder extends Seeder
                 ->update(['description' => $description]);
         }
 
+        // DatabaseSeeder memakai WithoutModelEvents, jadi cache permission Spatie harus di-flush manual setelah insert
+        app()[PermissionRegistrar::class]->forgetCachedPermissions();
+
         $roles = [
             'super_admin' => 'Super Admin — akses penuh sistem',
             'admin_klinik' => 'Admin Klinik — master data & operasional',
