@@ -72,7 +72,7 @@
                 <p class="text-xs font-semibold klinika-primary-text">Pemeriksaan sedang berlangsung &bull; {{ $activePatient->visit->visit_number }}</p>
                 <p class="font-bold mt-1" style="color:var(--klinika-text)">{{ $activePatient->visit->patient->name }}</p>
                 <p class="text-xs klinika-muted">
-                    {{ $activePatient->queue_code }} &bull; RM-{{ $activePatient->visit->patient->medical_record_number }} &bull;
+                    {{ $activePatient->queue_code }} &bull; {{ $activePatient->visit->patient->medical_record_number }} &bull;
                     Poli {{ $activePatient->poli->name }}
                 </p>
             </div>

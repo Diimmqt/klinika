@@ -41,7 +41,7 @@
                 </div>
                 <h2 class="text-2xl font-bold text-slate-900 mt-2">{{ $patient->name }}</h2>
                 <p class="text-xs text-slate-500 font-mono mt-0.5">
-                    No. RM: <strong class="text-slate-800 font-mono">RM-{{ $patient->medical_record_number }}</strong> &bull; 
+                    No. RM: <strong class="text-slate-800 font-mono">{{ $patient->medical_record_number }}</strong> &bull; 
                     NIK: {{ $patient->nik ?? '-' }} &bull; 
                     {{ $patient->gender === 'L' ? 'Laki-laki' : 'Perempuan' }}, 
                     {{ $patient->birth_date ? $patient->birth_date->translatedFormat('d F Y') : '-' }} ({{ $patient->age ?? '-' }} thn) &bull; 

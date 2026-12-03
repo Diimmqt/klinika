@@ -85,11 +85,11 @@ class DoctorTest extends TestCase
         $response = $this->actingAs($this->user)->get(route('dokter.index'));
 
         $response->assertStatus(200);
-        $response->assertSee('Pelayanan Medis Hari Ini');
-        $response->assertSee('Menunggu Dokter');
-        $response->assertSee('Sedang Diperiksa');
-        $response->assertSee('Selesai Hari Ini');
-        $response->assertSee('Total Antrean Poli');
+        $response->assertSee('Pelayanan medis hari ini');
+        $response->assertSee('Menunggu dokter');
+        $response->assertSee('Sedang diperiksa');
+        $response->assertSee('Selesai hari ini');
+        $response->assertSee('Total antrean poli');
         $response->assertSee($this->patient->name);
         $response->assertSee($this->queue->queue_code);
     }
@@ -99,7 +99,7 @@ class DoctorTest extends TestCase
         $response = $this->actingAs($this->user)->get(route('dokter.queue'));
 
         $response->assertStatus(200);
-        $response->assertSee('Antrean Pasien Dokter');
+        $response->assertSee('Antrean pasien dokter');
         $response->assertSee($this->patient->name);
         $response->assertSee($this->queue->queue_code);
 
@@ -249,9 +249,27 @@ class DoctorTest extends TestCase
         $response = $this->actingAs($this->user)->get(route('dokter.rme', $this->patient));
 
         $response->assertStatus(200);
-        $response->assertSee('Rekam Medis Elektronik (RME)');
+        $response->assertSee('Rekam medis elektronik');
         $response->assertSee($this->patient->name);
         $response->assertSee('RM-000201');
+        $response->assertDontSee('RM-RM-000201');
         $response->assertSee('VISIT-20261028-0001');
+    }
+
+    public function test_doctor_can_submit_examination_when_nurse_screening_was_skipped(): void
+    {
+        $this->visit->update(['complaint' => 'Batuk kering']);
+
+        $this->actingAs($this->user)->post(route('dokter.examination.store', $this->queue), [
+            'action' => 'submit',
+            'subjective' => 'Batuk kering 3 hari',
+            'objective' => 'Faring hiperemis ringan',
+            'assessment' => 'ISPA ringan',
+            'plan' => 'Istirahat dan obat simptomatik',
+            'diagnosis_code' => ['J06.9'],
+            'diagnosis_name' => ['Acute upper respiratory infection, unspecified'],
+        ])->assertRedirect(route('dokter.index'));
+
+        $this->assertSame('completed', $this->visit->fresh()->status);
     }
 }

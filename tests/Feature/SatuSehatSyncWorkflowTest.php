@@ -342,9 +342,15 @@ class SatuSehatSyncWorkflowTest extends TestCase
             ->assertSee($visitA->visit_number)
             ->assertSee('Kirim Ulang (Retry)');
 
-        // Admin Klinik B TIDAK melihat & DILARANG retry kunjungan Klinik A
+        // Admin Klinik B TIDAK melihat & DILARANG retry kunjungan Klinik A maupun buat kunjungan pakai pasien Klinik A
         $adminB = User::factory()->create(['klinik_id' => 'KBS-02', 'is_active' => true]);
         $adminB->assignRole('admin_klinik');
+
+        $this->actingAs($adminB)->post(route('visits.store'), [
+            'patient_id' => $patientA->id,
+            'poli_id' => $poliA->id,
+            'visit_date' => date('Y-m-d'),
+        ])->assertSessionHasErrors(['patient_id', 'poli_id']);
 
         $this->actingAs($adminB)->get(route('admin.satusehat.index'))
             ->assertOk()
@@ -353,8 +359,12 @@ class SatuSehatSyncWorkflowTest extends TestCase
         $this->actingAs($adminB)->post(route('admin.satusehat.retry-visit', $visitA))
             ->assertNotFound(); // Global scope BelongsToClinic menyembunyikan visit Klinik A dari Klinik B
 
-        // Retry berhasil untuk Klinik A
+        // Retry berhasil untuk Klinik A dan kolom Tahap 4 ikut tersinkron
         app(SatuSehatSyncService::class)->syncVisit($visitA->fresh(), 'all');
-        $this->assertSame('ENC-RECOVERED', $visitA->fresh()->satusehat_encounter_id);
+        $visitA->refresh();
+        $this->assertSame('ENC-RECOVERED', $visitA->satusehat_encounter_id);
+        $this->assertSame(Visit::SYNC_SYNCED, $visitA->satusehat_sync_status);
+        $this->assertNotNull($visitA->satusehat_synced_at);
+        $this->assertNull($visitA->satusehat_sync_error);
     }
 }

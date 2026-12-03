@@ -54,7 +54,7 @@
                     PANGGILAN AKTIF: {{ $activeCall->queue_code }}
                 </span>
                 <span class="text-xs font-semibold" style="color:var(--klinika-text)">{{ $activeCall->visit->patient->name }}</span>
-                <span class="text-xs klinika-muted font-mono">RM-{{ $activeCall->visit->patient->medical_record_number }}</span>
+                <span class="text-xs klinika-muted font-mono">{{ $activeCall->visit->patient->medical_record_number }}</span>
             </div>
             <a href="{{ route('dokter.examination', $activeCall) }}"
                class="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg klinika-primary text-white font-semibold text-xs shrink-0">
@@ -125,7 +125,7 @@
                             <td class="py-3.5 px-5">
                                 <span class="font-semibold block" style="color:var(--klinika-text)">{{ $q->visit->patient->name }}</span>
                                 <span class="text-[11px] klinika-muted font-mono">
-                                    RM-{{ $q->visit->patient->medical_record_number }} &bull; {{ $q->visit->patient->gender === 'L' ? 'L' : 'P' }} ({{ $q->visit->patient->age ?? '-' }} thn)
+                                    {{ $q->visit->patient->medical_record_number }} &bull; {{ $q->visit->patient->gender === 'L' ? 'L' : 'P' }} ({{ $q->visit->patient->age ?? '-' }} thn)
                                 </span>
                             </td>
                             <td class="py-3.5 px-5">

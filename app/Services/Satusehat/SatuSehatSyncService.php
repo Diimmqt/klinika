@@ -151,6 +151,8 @@ class SatuSehatSyncService
         $client = $this->clientFor($visit->klinik_id);
 
         if (! $client) {
+            $visit->update(['satusehat_sync_status' => Visit::SYNC_SKIPPED, 'satusehat_sync_error' => null]);
+
             return ['status' => 'skipped'] + $c;
         }
 
@@ -159,7 +161,12 @@ class SatuSehatSyncService
         $this->fillMissingIds($visit);
 
         if ($missing = $this->missingIds($visit)) {
-            $this->queuePending($visit, $orgId, 'Menunggu kelengkapan: '.implode(', ', $missing));
+            $reason = 'Menunggu kelengkapan: '.implode(', ', $missing);
+            $this->queuePending($visit, $orgId, $reason);
+            $visit->update([
+                'satusehat_sync_status' => Visit::SYNC_PENDING,
+                'satusehat_sync_error' => $reason,
+            ]);
 
             return ['status' => 'pending', 'missing' => $missing] + $c;
         }
@@ -168,6 +175,14 @@ class SatuSehatSyncService
 
         foreach ($stages as $s) {
             if (! $this->ensureEncounter($client, $visit, $orgId, $c)) {
+                $lastErr = SatuSehatSyncLog::withoutClinicScope()
+                    ->where('local_type', Visit::class)->where('local_id', $visit->id)
+                    ->where('status', 'failed')->latest('id')->value('error_message');
+                $visit->update([
+                    'satusehat_sync_status' => Visit::SYNC_FAILED,
+                    'satusehat_sync_error' => $lastErr,
+                ]);
+
                 return ['status' => 'failed'] + $c;
             }
 
@@ -179,7 +194,20 @@ class SatuSehatSyncService
             };
         }
 
-        return ['status' => $c['failed'] === 0 ? 'synced' : 'partial'] + $c;
+        $failed = $c['failed'] > 0;
+        $lastErr = $failed
+            ? SatuSehatSyncLog::withoutClinicScope()
+                ->where('local_type', Visit::class)->where('local_id', $visit->id)
+                ->whereIn('status', ['failed', 'pending'])->latest('id')->value('error_message')
+            : null;
+
+        $visit->update([
+            'satusehat_sync_status' => $failed ? Visit::SYNC_FAILED : Visit::SYNC_SYNCED,
+            'satusehat_synced_at' => $failed ? $visit->satusehat_synced_at : now(),
+            'satusehat_sync_error' => $lastErr,
+        ]);
+
+        return ['status' => $failed ? 'partial' : 'synced'] + $c;
     }
 
     public function retrySyncLog(SatuSehatSyncLog $log): SatuSehatSyncLog

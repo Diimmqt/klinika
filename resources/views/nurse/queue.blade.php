@@ -50,7 +50,7 @@
                 <div class="text-base font-bold text-slate-900 flex items-center gap-2">
                     <span class="font-mono text-teal-700 bg-white px-2 py-0.5 rounded border border-teal-200">{{ $activeCall->queue_code }}</span>
                     <span>{{ $activeCall->visit->patient->name }}</span>
-                    <span class="text-xs text-slate-500 font-mono">RM-{{ $activeCall->visit->patient->medical_record_number }}</span>
+                    <span class="text-xs text-slate-500 font-mono">{{ $activeCall->visit->patient->medical_record_number }}</span>
                 </div>
                 <p class="text-xs text-teal-700">
                     {{ $activeCall->visit->visit_number }} • Dipanggil pukul {{ $activeCall->called_at ? $activeCall->called_at->format('H.i') : now()->format('H.i') }} WIB

@@ -242,7 +242,7 @@ class DoctorController extends Controller
             DB::transaction(function () use ($request, $queue, $action) {
                 // Pertahankan riwayat data assessment perawat yang sudah ada
                 $existingPayload = $queue->visit->clinical_payload;
-                $nurseAssessment = $existingPayload['nurse_assessment'] ?? ($existingPayload['vital_signs'] ? $existingPayload : []);
+                $nurseAssessment = $existingPayload['nurse_assessment'] ?? (! empty($existingPayload['vital_signs']) ? $existingPayload : []);
 
                 // Susun format diagnosis terstruktur
                 $diagnosesList = [];

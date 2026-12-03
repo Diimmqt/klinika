@@ -34,7 +34,7 @@
             <div>
                 <div class="flex items-center gap-2 flex-wrap">
                     <span class="px-2.5 py-1 rounded-md klinika-primary text-white font-mono font-bold text-xs">
-                        RM-{{ $patient->medical_record_number }}
+                        {{ $patient->medical_record_number }}
                     </span>
                     <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100" style="color:var(--klinika-text)">
                         {{ $visits->count() }} total kunjungan

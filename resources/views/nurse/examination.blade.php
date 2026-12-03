@@ -40,7 +40,7 @@
         <div>
             <h3 class="text-xl font-bold text-slate-900">{{ $queue->visit->patient->name }}</h3>
             <p class="text-xs text-slate-500 font-mono mt-0.5">
-                RM-{{ $queue->visit->patient->medical_record_number }} • 
+                {{ $queue->visit->patient->medical_record_number }} • 
                 {{ $queue->visit->patient->gender === 'L' ? 'Laki-laki' : 'Perempuan' }} • 
                 {{ $queue->visit->patient->birth_date ? $queue->visit->patient->birth_date->translatedFormat('d M Y') : '-' }} 
                 ({{ $queue->visit->patient->age ?? '-' }} tahun) • 

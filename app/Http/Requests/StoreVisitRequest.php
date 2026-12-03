@@ -2,7 +2,9 @@
 
 namespace App\Http\Requests;
 
+use App\Models\User;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreVisitRequest extends FormRequest
 {
@@ -21,14 +23,20 @@ class StoreVisitRequest extends FormRequest
      */
     public function rules(): array
     {
+        $klinikId = auth()->check() ? User::activeClinicCode() : null;
+
         return [
             'patient_id' => [
                 'required',
-                'exists:patients,id',
+                $klinikId
+                    ? Rule::exists('patients', 'id')->where('klinik_id', $klinikId)
+                    : 'exists:patients,id',
             ],
             'poli_id' => [
                 'required',
-                'exists:polis,id',
+                $klinikId
+                    ? Rule::exists('polis', 'id')->where('klinik_id', $klinikId)
+                    : 'exists:polis,id',
             ],
             'visit_date' => [
                 'required',
