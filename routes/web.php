@@ -10,10 +10,12 @@ use App\Http\Controllers\Admin\SuperAdminController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\ActivateAccountController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\ApotekerController;
 use App\Http\Controllers\CashierController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DispenseController;
 use App\Http\Controllers\DoctorController;
+use App\Http\Controllers\LandingController;
 use App\Http\Controllers\NurseController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PendaftaranController;
@@ -22,6 +24,12 @@ use App\Http\Controllers\PractitionerController;
 use App\Http\Controllers\QueueController;
 use App\Http\Controllers\VisitController;
 use Illuminate\Support\Facades\Route;
+
+// ── Public Landing Page ──────────────────────────────────────
+Route::get('/', [LandingController::class, 'index'])->name('landing');
+Route::post('/kontak', [LandingController::class, 'submitContact'])
+    ->middleware('throttle:5,1')
+    ->name('landing.contact');
 
 // ── Auth ─────────────────────────────────────────────────────
 Route::get('/activate-account/{user}', ActivateAccountController::class)->name('account.activate');
@@ -44,7 +52,6 @@ Route::patch('tenaga-kesehatan/{practitioner}/toggle-status', [PractitionerContr
 // ── Protected ────────────────────────────────────────────────
 Route::middleware('auth')->group(function () {
 
-    Route::get('/', fn () => redirect()->route('dashboard'));
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     Route::post('patients/{patient}/cari-ihs', [PatientController::class, 'syncIhs'])->name('patients.sync-ihs');
@@ -96,6 +103,16 @@ Route::middleware('auth')->group(function () {
         Route::get('/invoices/{invoice}/receipt', [CashierController::class, 'receipt'])->name('receipt');
         Route::get('/rekap-kas', [CashierController::class, 'rekapKas'])->name('rekap');
         Route::post('/rekap-kas/tutup-shift', [CashierController::class, 'tutupShift'])->name('tutup-shift');
+    });
+
+    Route::prefix('apoteker')->name('apoteker.')->group(function () {
+        Route::get('/', [ApotekerController::class, 'index'])->name('index');
+        Route::get('/resep', [ApotekerController::class, 'resepIndex'])->name('resep.index');
+        Route::get('/resep/{rx}', [ApotekerController::class, 'resepShow'])->name('resep.show');
+        Route::get('/obat', [ApotekerController::class, 'obatIndex'])->name('obat.index');
+        Route::post('/obat', [ApotekerController::class, 'obatStore'])->name('obat.store');
+        Route::get('/stok', [ApotekerController::class, 'stokIndex'])->name('stok.index');
+        Route::post('/stok', [ApotekerController::class, 'stokStore'])->name('stok.store');
     });
 
     Route::prefix('admin')->name('admin.')->middleware('role:super_admin|admin_klinik')->group(function () {
