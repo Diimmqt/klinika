@@ -16,6 +16,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DispenseController;
 use App\Http\Controllers\DoctorController;
 use App\Http\Controllers\LandingController;
+use App\Http\Controllers\ManajemenController;
 use App\Http\Controllers\NurseController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PendaftaranController;
@@ -36,6 +37,15 @@ Route::get('/activate-account/{user}', ActivateAccountController::class)->name('
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login']);
 Route::match(['get', 'post'], '/logout', [LoginController::class, 'logout'])->name('logout');
+
+// ── Role Manajemen (Read-only & langsung dapat diuji via URL) ─
+Route::prefix('manajemen')->name('manajemen.')->group(function () {
+    Route::get('/', [ManajemenController::class, 'index'])->name('index');
+    Route::get('/kunjungan', [ManajemenController::class, 'visits'])->name('visits');
+    Route::get('/transaksi', [ManajemenController::class, 'transactions'])->name('transactions');
+    Route::get('/farmasi', [ManajemenController::class, 'pharmacy'])->name('pharmacy');
+    Route::get('/operasional', [ManajemenController::class, 'operations'])->name('operations');
+});
 
 // ── Admin Klinik: Data Poli & Tenaga Kesehatan (langsung dapat diuji via URL) ─
 Route::resource('poli', PoliController::class)

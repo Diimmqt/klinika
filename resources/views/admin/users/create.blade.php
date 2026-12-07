@@ -60,6 +60,9 @@
                                    class="w-full px-3.5 py-2.5 rounded-md border text-sm outline-none transition-colors focus:ring-2"
                                    style="border-color:var(--klinika-border);background:#F4F7F8;color:var(--klinika-text)"
                                    onfocus="this.style.borderColor='var(--klinika-primary)'" onblur="this.style.borderColor='var(--klinika-border)'">
+                            @error('name')
+                                <p class="text-[11px] text-rose-600 mt-1">{{ $message }}</p>
+                            @enderror
                         </div>
                         <div>
                             <label for="email" class="block text-xs font-semibold mb-1.5" style="color:var(--klinika-text)">
@@ -70,7 +73,11 @@
                                    class="w-full px-3.5 py-2.5 rounded-md border text-sm outline-none transition-colors"
                                    style="border-color:var(--klinika-border);background:#F4F7F8;color:var(--klinika-text)"
                                    onfocus="this.style.borderColor='var(--klinika-primary)'" onblur="this.style.borderColor='var(--klinika-border)'">
-                            <p class="text-[11px] klinika-muted mt-1">Undangan aktivasi &amp; kata sandi awal dikirim ke alamat ini.</p>
+                            @error('email')
+                                <p class="text-[11px] text-rose-600 mt-1">{{ $message }}</p>
+                            @else
+                                <p class="text-[11px] klinika-muted mt-1">Undangan aktivasi &amp; kata sandi awal dikirim ke alamat ini.</p>
+                            @enderror
                         </div>
                     </div>
                 </div>
@@ -131,6 +138,9 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
                                 </svg>
                             </div>
+                            @error('roles')
+                                <p class="text-[11px] text-rose-600 mt-1">{{ $message }}</p>
+                            @enderror
                         </div>
                         <div>
                             <label class="block text-xs font-semibold mb-1.5" style="color:var(--klinika-text)">Status awal</label>
@@ -318,13 +328,15 @@
 <script>
 const roleSummaries = {
     'super_admin':  'Akses penuh ke seluruh sistem termasuk manajemen role dan lintas klinik.',
+    'super-admin':  'Akses penuh ke seluruh sistem termasuk manajemen role dan lintas klinik.',
     'admin_klinik': 'Pengelolaan operasional klinik, master data poli, jadwal dokter, dan pengguna pada kliniknya sendiri.',
     'pendaftaran':  'Pasien, kunjungan, dan antrean pada klinik penempatan. Tanpa isi SOAP, resep, pembayaran, akun, atau manajemen role.',
-    'dokter':       'Pemeriksaan, SOAP, dan resep pada klinik penempatan. Tanpa manajemen akun atau pembayaran.',
+    'dokter':       'Pemeriksaan, SOAP, diagnosis, tindakan, dan resep pada klinik penempatan. Tanpa manajemen akun atau pembayaran.',
     'kasir':        'Pembayaran dan kwitansi pada klinik penempatan. Tanpa akses rekam medis atau manajemen akun.',
-    'apoteker':     'Pengelolaan obat dan dispensing pada klinik penempatan. Tanpa akses SOAP atau pembayaran.',
+    'apoteker':     'Pengelolaan obat, stok farmasi, dan dispensing resep pada klinik penempatan. Tanpa akses SOAP atau pembayaran.',
+    'farmasi':      'Pengelolaan obat dan dispensing pada klinik penempatan. Tanpa akses SOAP atau pembayaran.',
     'perawat':      'Asesmen awal dan pemeriksaan vital pada klinik penempatan. Tanpa resep atau pembayaran.',
-    'manajemen':    'Pemantauan laporan operasional dan ringkasan kinerja klinik penempatan (read-only).',
+    'manajemen':    'Akses read-only untuk laporan klinik, statistik kunjungan, transaksi, farmasi, dan pemantauan operasional pada klinik penempatan.',
 };
 
 function updateRoleSummary(role) {
@@ -332,10 +344,11 @@ function updateRoleSummary(role) {
     const name = document.getElementById('role-summary-name');
     const desc = document.getElementById('role-summary-desc');
     const sel  = document.getElementById('role_select');
+    const key  = (role || '').toLowerCase();
     const label = sel && sel.selectedIndex >= 0 ? sel.options[sel.selectedIndex].text.trim() : role;
-    if (role && roleSummaries[role]) {
+    if (key && roleSummaries[key]) {
         name.textContent = label;
-        desc.textContent = roleSummaries[role];
+        desc.textContent = roleSummaries[key];
         box.classList.remove('hidden');
     } else {
         box.classList.add('hidden');

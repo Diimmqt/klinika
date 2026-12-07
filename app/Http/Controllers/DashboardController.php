@@ -38,6 +38,10 @@ class DashboardController extends Controller
             return redirect()->route('apoteker.index');
         }
 
+        if ($user?->hasRole('manajemen')) {
+            return redirect()->route('manajemen.index');
+        }
+
         if ($user?->can('patient.view')) {
             return redirect()->route('patients.index');
         }
