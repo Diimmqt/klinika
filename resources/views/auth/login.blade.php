@@ -365,7 +365,7 @@
                     <input type="checkbox" name="remember" {{ old('remember') ? 'checked' : '' }}>
                     Ingat perangkat ini
                 </label>
-                <a href="#" class="forgot">Lupa kata sandi?</a>
+                <a href="{{ route('password.request') }}" class="forgot">Lupa kata sandi?</a>
             </div>
 
             <button type="submit" class="btn-login" id="btn-login">Login</button>

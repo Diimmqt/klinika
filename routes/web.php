@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\SuperAdminController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\ActivateAccountController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\ApotekerController;
 use App\Http\Controllers\CashierController;
 use App\Http\Controllers\DashboardController;
@@ -36,6 +37,10 @@ Route::get('/activate-account/{user}', ActivateAccountController::class)->name('
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login']);
 Route::match(['get', 'post'], '/logout', [LoginController::class, 'logout'])->name('logout');
+Route::get('/lupa-kata-sandi', [PasswordResetController::class, 'showForgotForm'])->name('password.request');
+Route::post('/lupa-kata-sandi', [PasswordResetController::class, 'sendForgotEmail'])->middleware('throttle:5,1')->name('password.email');
+Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
+Route::post('/reset-password', [PasswordResetController::class, 'reset'])->name('password.update');
 
 // ── Admin Klinik: Data Poli & Tenaga Kesehatan (langsung dapat diuji via URL) ─
 Route::resource('poli', PoliController::class)
@@ -53,6 +58,9 @@ Route::patch('tenaga-kesehatan/{practitioner}/toggle-status', [PractitionerContr
 Route::middleware('auth')->group(function () {
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/pengaturan', [PasswordResetController::class, 'settings'])->name('account.settings');
+    Route::post('/pengaturan/kata-sandi', [PasswordResetController::class, 'updatePassword'])->name('account.password.update');
+    Route::post('/pengaturan/kirim-reset-email', [PasswordResetController::class, 'sendSelfResetEmail'])->name('account.password.email');
 
     Route::post('patients/{patient}/cari-ihs', [PatientController::class, 'syncIhs'])->name('patients.sync-ihs');
     Route::resource('patients', PatientController::class);

@@ -108,36 +108,48 @@
         <div class="lg:col-span-5 space-y-4">
             <div class="klinika-card p-6 space-y-4">
 
-                <div class="flex items-center justify-between gap-3">
-                    <h3 class="font-bold text-sm" style="color:var(--klinika-text)">Hasil pengiriman</h3>
-                    <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded" style="background:#ECFDF5;color:#065F46">
-                        Setelah berhasil
-                    </span>
-                </div>
+                @if (session('reset_sent'))
+                    <div class="flex items-center justify-between gap-3">
+                        <h3 class="font-bold text-sm" style="color:var(--klinika-text)">Hasil pengiriman</h3>
+                        <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded" style="background:#ECFDF5;color:#065F46">
+                            Setelah berhasil
+                        </span>
+                    </div>
 
-                {{-- Green success callout --}}
-                <div class="rounded-lg border p-4" style="background:#ECFDF5;border-color:#A7F3D0">
-                    <div class="flex items-start gap-2.5">
-                        <svg class="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/>
-                        </svg>
-                        <div>
-                            <p class="text-xs font-semibold text-emerald-900">Tautan reset berhasil dikirim</p>
-                            <p class="text-[11px] text-emerald-800 mt-0.5 leading-relaxed">
-                                Email dikirim ke {{ $user->email }} pada {{ session('sent_at') ? \Carbon\Carbon::parse(session('sent_at'))->translatedFormat('j M Y, H.i') : now()->translatedFormat('j M Y, H.i') }} WIB.
-                            </p>
+                    {{-- Green success callout --}}
+                    <div class="rounded-lg border p-4" style="background:#ECFDF5;border-color:#A7F3D0">
+                        <div class="flex items-start gap-2.5">
+                            <svg class="w-4 h-4 mt-0.5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/>
+                            </svg>
+                            <div>
+                                <p class="text-xs font-semibold text-emerald-900">Tautan reset berhasil dikirim</p>
+                                <p class="text-[11px] text-emerald-800 mt-0.5 leading-relaxed">
+                                    Email dikirim ke {{ $user->email }} pada {{ session('sent_at') ? \Carbon\Carbon::parse(session('sent_at'))->translatedFormat('j M Y, H.i') : now()->translatedFormat('j M Y, H.i') }} WIB.
+                                </p>
+                            </div>
                         </div>
                     </div>
-                </div>
 
-                <div class="space-y-1">
-                    <p class="text-xs font-bold" style="color:var(--klinika-text)">
-                        Berlaku hingga {{ session('sent_at') ? \Carbon\Carbon::parse(session('sent_at'))->addMinutes(60)->format('H.i') : now()->addMinutes(60)->format('H.i') }} WIB
-                    </p>
+                    <div class="space-y-1">
+                        <p class="text-xs font-bold" style="color:var(--klinika-text)">
+                            Berlaku hingga {{ session('sent_at') ? \Carbon\Carbon::parse(session('sent_at'))->addMinutes(60)->format('H.i') : now()->addMinutes(60)->format('H.i') }} WIB
+                        </p>
+                        <p class="text-xs klinika-muted leading-relaxed">
+                            Status akun tetap Aktif. Kata sandi lama baru diganti saat pengguna menyelesaikan reset.
+                        </p>
+                    </div>
+                @else
+                    <div class="flex items-center justify-between gap-3">
+                        <h3 class="font-bold text-sm" style="color:var(--klinika-text)">Status pengiriman</h3>
+                        <span class="inline-block text-[11px] font-semibold px-2 py-0.5 rounded" style="background:#F1F5F9;color:#475569">
+                            Menunggu konfirmasi
+                        </span>
+                    </div>
                     <p class="text-xs klinika-muted leading-relaxed">
-                        Status akun tetap Aktif. Kata sandi lama baru diganti saat pengguna menyelesaikan reset.
+                        Setelah dikonfirmasi, sistem mengirim tautan reset kata sandi sekali pakai (berlaku 60 menit) ke <strong>{{ $user->email }}</strong>.
                     </p>
-                </div>
+                @endif
 
                 <div class="space-y-2 pt-2">
                     <a href="{{ route('admin.users.show', $user) }}"
@@ -145,15 +157,10 @@
                        style="border-color:var(--klinika-border);color:var(--klinika-text)">
                         Kembali ke detail akun
                     </a>
-
-                    <button type="button" disabled
-                            class="block w-full py-2 px-3 rounded-md text-xs font-semibold text-center bg-slate-100 text-slate-400 cursor-not-allowed">
-                        Kirim ulang • tunggu 60 detik
-                    </button>
                 </div>
 
                 <p class="text-[11px] klinika-muted leading-relaxed pt-2 border-t" style="border-color:var(--klinika-border)">
-                    Pembatasan pengiriman melindungi pengguna dari permintaan berulang.
+                    Pembatasan pengiriman (60 detik) melindungi pengguna dari permintaan berulang.
                 </p>
 
             </div>

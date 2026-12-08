@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserRequest;
@@ -150,7 +151,10 @@ class UserController extends Controller
                 ? $request->input('password')
                 : Str::password(10, letters: true, numbers: true, symbols: false);
 
-            $user = DB::transaction(function () use ($request, $initialPassword, $targetKlinikId) {
+            $expiresAt = now()->addDay();
+            $roleLabel = '';
+
+            $user = DB::transaction(function () use ($request, $initialPassword, $targetKlinikId, $expiresAt, &$roleLabel) {
                 $user = User::create([
                     'name' => $request->input('name'),
                     'email' => $request->input('email'),
@@ -161,21 +165,21 @@ class UserController extends Controller
                     'password_changed_at' => null,
                 ]);
                 $user->syncRoles($request->input('roles', []));
+                $user->load('roles');
 
-                return $user->load('roles');
+                $activationUrl = URL::temporarySignedRoute('account.activate', $expiresAt, ['user' => $user->id]);
+                $roleLabel = $user->roleLabel();
+
+                Mail::to($user->email)->send(
+                    new AccountActivationMail($user, $roleLabel, $initialPassword, $activationUrl)
+                );
+
+                return $user;
             });
 
             if ($authUser->hasRole('super_admin')) {
                 session(['active_klinik_id' => $targetKlinikId]);
             }
-
-            $expiresAt = now()->addDay();
-            $activationUrl = URL::temporarySignedRoute('account.activate', $expiresAt, ['user' => $user->id]);
-            $roleLabel = $user->roleLabel();
-
-            Mail::to($user->email)->send(
-                new AccountActivationMail($user, $roleLabel, $initialPassword, $activationUrl)
-            );
 
             $expires = $expiresAt->timezone(config('app.timezone'))->format('d M Y H:i');
             $message = "Akun '{$user->name}' untuk {$user->clinicCode()} berhasil dibuat. Email aktivasi dan kata sandi awal telah dikirim ke {$user->email}.";
@@ -312,12 +316,18 @@ class UserController extends Controller
         $this->authorizeClinicAccess($user);
 
         $request->validate([
-            'verified_identity' => ['required'],
+            'verified_identity' => ['accepted'],
         ]);
+
+        $result = PasswordResetController::sendResetLink($user);
+        if (! $result['ok']) {
+            return back()->with('error', $result['message']);
+        }
 
         return back()
             ->with('reset_sent', true)
-            ->with('sent_at', now());
+            ->with('sent_at', now())
+            ->with('success', $result['message']);
     }
 
     public function destroy(User $user): RedirectResponse
