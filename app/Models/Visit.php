@@ -195,6 +195,57 @@ class Visit extends Model
         return $this->doctor_examination['prescriptions'] ?? [];
     }
 
+    public function getCleanComplaintAttribute(): string
+    {
+        if (empty($this->complaint)) {
+            return '';
+        }
+
+        $decoded = json_decode((string) $this->complaint, true);
+        if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+            return trim((string) (
+                $this->assessment_data['keluhan_utama']
+                ?? $this->doctor_examination['soap']['subjective']
+                ?? ''
+            ));
+        }
+
+        return trim((string) $this->complaint);
+    }
+
+    public function getRxNumberAttribute(): string
+    {
+        if (preg_match('/(\d{8}-\d+)$/', (string) $this->visit_number, $m)) {
+            return 'RX-' . $m[1];
+        }
+
+        return 'RX-' . str_pad((string) $this->id, 4, '0', STR_PAD_LEFT);
+    }
+
+    public function getPharmacyDataAttribute(): array
+    {
+        return $this->clinical_payload['pharmacy'] ?? [];
+    }
+
+    public function getPharmacyStatusAttribute(): string
+    {
+        if ($this->medication_dispensed_at) {
+            return 'Diserahkan';
+        }
+
+        return match ($this->pharmacy_data['status'] ?? '') {
+            'diracik' => 'Diracik',
+            'siap_diserahkan' => 'Siap diserahkan',
+            'diserahkan' => 'Diserahkan',
+            default => 'Menunggu verifikasi',
+        };
+    }
+
+    public function invoice(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(Invoice::class);
+    }
+
     public function getStatusLabelAttribute(): string
     {
         return match ($this->status) {

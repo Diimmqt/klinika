@@ -4,9 +4,9 @@
 @section('page-title', 'Resep ' . $rx)
 
 @section('breadcrumb')
-    <span>Beranda</span>
+    <a href="{{ route('apoteker.index') }}" class="hover:underline klinika-primary-text">Beranda</a>
     <span class="mx-1">/</span>
-    <a href="{{ route('apoteker.resep.index') }}" class="hover:underline">Daftar resep</a>
+    <a href="{{ route('apoteker.resep.index') }}" class="hover:underline klinika-primary-text">Daftar resep</a>
     <span class="mx-1">/</span>
     <span>{{ $rx }}</span>
 @endsection
@@ -18,11 +18,15 @@
     <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div>
             <h2 class="text-2xl font-bold" style="color:var(--klinika-text)">Resep {{ $rx }}</h2>
-            <p class="text-sm klinika-muted mt-0.5">RME final 10.05 • dr. Andi Prasetyo • Verifikasi apt. Rina Susanti</p>
+            <p class="text-sm klinika-muted mt-0.5">
+                RME final {{ !empty($exam['examined_at']) ? \Carbon\Carbon::parse($exam['examined_at'])->format('H.i') : '—' }}
+                &bull; {{ $exam['doctor_name'] ?? $visit->practitioner?->name ?? 'Dokter Pemeriksa' }}
+                &bull; Petugas: {{ auth()->user()?->name ?? 'Apoteker' }}
+            </p>
         </div>
         <a href="{{ route('apoteker.resep.index') }}"
            class="px-4 py-2 rounded-lg border klinika-border bg-white text-sm font-medium klinika-muted hover:bg-gray-50 transition-colors shrink-0">
-            ← Daftar resep
+            &larr; Daftar resep
         </a>
     </div>
 
@@ -30,19 +34,27 @@
     <div class="bg-white rounded-xl border klinika-border p-5 space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
-                <h3 class="text-lg font-bold" style="color:var(--klinika-text)">Siti Aminah</h3>
-                <p class="text-xs klinika-muted mt-0.5">RM-000128 • Perempuan • 14 Mei 1988 (38 tahun) • NIK 3273015405880002</p>
+                <h3 class="text-lg font-bold" style="color:var(--klinika-text)">{{ $visit->patient?->name ?? '—' }}</h3>
+                <p class="text-xs klinika-muted mt-0.5">
+                    {{ $visit->patient?->medical_record_number ?? '—' }}
+                    &bull; {{ $visit->patient?->gender_label ?? '—' }}
+                    &bull; {{ $visit->patient?->birth_date?->translatedFormat('j F Y') ?? '—' }} ({{ $visit->patient?->age ?? '-' }} tahun)
+                    &bull; NIK {{ $visit->patient?->nik ?: '—' }}
+                </p>
             </div>
             <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border border-teal-200 bg-teal-50 text-teal-800 self-start sm:self-center">
-                Dalam pelayanan • Menunggu farmasi
+                {{ $visit->pharmacy_status }}
             </span>
         </div>
         <div class="pt-3 border-t klinika-border flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
             <span class="klinika-muted">
-                KJ-20261006-023 • 6 Okt 2026 • 09.12 | Poli Umum | dr. Andi Prasetyo | Umum / pribadi | A-023
+                {{ $visit->visit_number }} &bull; {{ $visit->visit_date?->translatedFormat('j M Y') }}
+                | {{ $visit->poli?->name ?? '—' }}
+                | {{ $exam['doctor_name'] ?? $visit->practitioner?->name ?? '—' }}
+                | {{ $visit->queue?->queue_code ?? '—' }}
             </span>
-            <a href="#" class="font-semibold klinika-primary-text hover:underline shrink-0">
-                Lihat riwayat →
+            <a href="{{ route('visits.show', $visit) }}" class="font-semibold klinika-primary-text hover:underline shrink-0">
+                Lihat kunjungan &rarr;
             </a>
         </div>
     </div>
@@ -53,20 +65,17 @@
             RME: final
         </span>
         <span class="px-3 py-1 rounded-full font-medium border border-teal-200 bg-teal-50 text-teal-800">
-            Resep: siap diserahkan
+            Resep: {{ strtolower($visit->pharmacy_status) }}
         </span>
         <span class="px-3 py-1 rounded-full font-medium border border-gray-200 bg-white text-gray-600">
-            Penyerahan: belum dicatat
-        </span>
-        <span class="klinika-muted text-xs ml-1">
-            Identitas dan alergi telah diverifikasi. Informasi dosis adalah contoh data simulasi.
+            Penyerahan: {{ $visit->medication_dispensed_at ? $visit->medication_dispensed_at->format('d/m/Y H.i') : 'belum dicatat' }}
         </span>
     </div>
 
     {{-- Item Resep Dokter Card --}}
     <div class="bg-white rounded-xl border klinika-border overflow-hidden">
         <div class="p-5 border-b klinika-border">
-            <h3 class="font-bold text-base" style="color:var(--klinika-text)">Item resep dari dokter • hanya-baca</h3>
+            <h3 class="font-bold text-base" style="color:var(--klinika-text)">Item resep dari dokter &bull; hanya-baca</h3>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-sm">
@@ -75,39 +84,35 @@
                         <th class="py-3 px-5 text-xs font-semibold klinika-muted">Obat / kekuatan</th>
                         <th class="py-3 px-5 text-xs font-semibold klinika-muted">Jumlah</th>
                         <th class="py-3 px-5 text-xs font-semibold klinika-muted">Aturan pakai</th>
-                        <th class="py-3 px-5 text-xs font-semibold klinika-muted">Durasi</th>
+                        <th class="py-3 px-5 text-xs font-semibold klinika-muted">Frekuensi</th>
                         <th class="py-3 px-5 text-xs font-semibold klinika-muted">Harga</th>
                         <th class="py-3 px-5 text-xs font-semibold klinika-muted">Subtotal</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y klinika-border">
-                    <tr class="hover:bg-gray-50/50 transition-colors">
-                        <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-text)">Paracetamol 500 mg</td>
-                        <td class="py-3.5 px-5 klinika-muted">10 tablet</td>
-                        <td class="py-3.5 px-5">
-                            <div class="text-gray-800">3×1 bila perlu</div>
-                            <div class="text-xs klinika-muted">Sesudah makan</div>
-                        </td>
-                        <td class="py-3.5 px-5 klinika-muted">3 hari</td>
-                        <td class="py-3.5 px-5 klinika-muted">Rp2.000</td>
-                        <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-teal)">Rp20.000</td>
-                    </tr>
-                    <tr class="hover:bg-gray-50/50 transition-colors">
-                        <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-text)">Cetirizine 10 mg</td>
-                        <td class="py-3.5 px-5 klinika-muted">5 tablet</td>
-                        <td class="py-3.5 px-5">
-                            <div class="text-gray-800">1×1 malam</div>
-                            <div class="text-xs klinika-muted">Oral</div>
-                        </td>
-                        <td class="py-3.5 px-5 klinika-muted">5 hari</td>
-                        <td class="py-3.5 px-5 klinika-muted">Rp5.000</td>
-                        <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-teal)">Rp25.000</td>
-                    </tr>
+                    @foreach ($items as $item)
+                        <tr class="hover:bg-gray-50/50 transition-colors">
+                            <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-text)">
+                                {{ $item['medicine_name'] }}
+                                @if ($item['kfa_code'] !== '')
+                                    <div class="text-[11px] font-mono klinika-muted">KFA {{ $item['kfa_code'] }}</div>
+                                @endif
+                            </td>
+                            <td class="py-3.5 px-5 klinika-muted">{{ $item['quantity'] }}</td>
+                            <td class="py-3.5 px-5">
+                                <div class="text-gray-800">{{ $item['dose'] }}</div>
+                                <div class="text-xs klinika-muted">{{ $item['instruction'] }}</div>
+                            </td>
+                            <td class="py-3.5 px-5 klinika-muted">{{ $item['frequency'] }}</td>
+                            <td class="py-3.5 px-5 klinika-muted">Rp{{ number_format($item['price'], 0, ',', '.') }}</td>
+                            <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-teal)">Rp{{ number_format($item['subtotal'], 0, ',', '.') }}</td>
+                        </tr>
+                    @endforeach
                 </tbody>
             </table>
         </div>
         <div class="px-5 py-3.5 border-t klinika-border text-sm klinika-muted">
-            Total obat: <strong class="font-bold text-gray-900">Rp45.000</strong> • Tidak termasuk tarif pelayanan Rp100.000
+            Estimasi total obat: <strong class="font-bold text-gray-900">Rp{{ number_format($totalMedicinePrice, 0, ',', '.') }}</strong>
         </div>
     </div>
 
@@ -129,42 +134,20 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y klinika-border">
-                    <tr class="hover:bg-gray-50/50 transition-colors">
-                        <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-text)">Paracetamol 500 mg</td>
-                        <td class="py-3.5 px-5 klinika-muted">PCM-2607-A</td>
-                        <td class="py-3.5 px-5 klinika-muted">31 Jul 2027</td>
-                        <td class="py-3.5 px-5 klinika-muted">240 tablet</td>
-                        <td class="py-3.5 px-5 klinika-muted">10 tablet</td>
-                        <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-teal)">Siap</td>
-                    </tr>
-                    <tr class="hover:bg-gray-50/50 transition-colors">
-                        <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-text)">Cetirizine 10 mg</td>
-                        <td class="py-3.5 px-5 klinika-muted">CTZ-2608-B</td>
-                        <td class="py-3.5 px-5 klinika-muted">31 Agu 2027</td>
-                        <td class="py-3.5 px-5 klinika-muted">12 tablet</td>
-                        <td class="py-3.5 px-5 klinika-muted">5 tablet</td>
-                        <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-teal)">Siap</td>
-                    </tr>
+                    @foreach ($batches as $b)
+                        <tr class="hover:bg-gray-50/50 transition-colors">
+                            <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-text)">{{ $b['medicine_name'] }}</td>
+                            <td class="py-3.5 px-5 klinika-muted">{{ $b['batch_number'] }}</td>
+                            <td class="py-3.5 px-5 klinika-muted">{{ $b['expiry_date'] }}</td>
+                            <td class="py-3.5 px-5 klinika-muted">{{ $b['available'] }}</td>
+                            <td class="py-3.5 px-5 klinika-muted">{{ $b['needed'] }}</td>
+                            <td class="py-3.5 px-5 font-semibold" style="color:{{ $b['is_ready'] ? 'var(--klinika-teal)' : '#c2410c' }}">
+                                {{ $b['ready'] }}
+                            </td>
+                        </tr>
+                    @endforeach
                 </tbody>
             </table>
-        </div>
-        <div class="p-5 border-t klinika-border flex flex-wrap gap-5 text-sm">
-            <label class="flex items-center gap-2 cursor-default">
-                <input type="checkbox" checked disabled class="rounded border-gray-300 text-teal-600 focus:ring-0">
-                <span class="text-gray-700 text-xs">Pasien / RM sesuai</span>
-            </label>
-            <label class="flex items-center gap-2 cursor-default">
-                <input type="checkbox" checked disabled class="rounded border-gray-300 text-teal-600 focus:ring-0">
-                <span class="text-gray-700 text-xs">Jumlah dan label sesuai</span>
-            </label>
-            <label class="flex items-center gap-2 cursor-default">
-                <input type="checkbox" checked disabled class="rounded border-gray-300 text-teal-600 focus:ring-0">
-                <span class="text-gray-700 text-xs">Edukasi penyerahan diberikan</span>
-            </label>
-            <label class="flex items-center gap-2 cursor-default">
-                <input type="checkbox" checked disabled class="rounded border-gray-300 text-teal-600 focus:ring-0">
-                <span class="text-gray-700 text-xs">Batch sesuai resep</span>
-            </label>
         </div>
     </div>
 
@@ -174,60 +157,99 @@
             <h3 class="font-bold text-base" style="color:var(--klinika-text)">Catatan apoteker</h3>
             <div>
                 <label class="block text-xs font-semibold klinika-muted mb-1.5">Catatan penyerahan</label>
-                <textarea rows="4" class="w-full border klinika-border rounded-lg p-3 text-sm focus:outline-none focus:border-teal-600 leading-relaxed" style="color:var(--klinika-text)">Resep diverifikasi; obat disiapkan sesuai batch. Identitas dikonfirmasi sebelum penyerahan.</textarea>
+                <textarea id="pharmacist_notes_input" rows="4"
+                    class="w-full border klinika-border rounded-lg p-3 text-sm focus:outline-none focus:border-teal-600 leading-relaxed"
+                    style="color:var(--klinika-text)"
+                    placeholder="Contoh: Resep diverifikasi; identitas dan aturan pakai dikonfirmasi ke pasien.">{{ $pharmacyData['notes'] ?? '' }}</textarea>
             </div>
         </div>
 
         <div class="bg-white rounded-xl border klinika-border p-5 space-y-3">
             <h3 class="font-bold text-base" style="color:var(--klinika-text)">Linimasa resep</h3>
             <div class="space-y-2 text-sm pt-1">
-                <div class="flex items-center gap-2 text-gray-700">
-                    <span class="font-medium">10.05</span>
-                    <span class="klinika-muted">•</span>
-                    <span>Resep diterima</span>
-                </div>
-                <div class="flex items-center gap-2 text-gray-700">
-                    <span class="font-medium">10.08</span>
-                    <span class="klinika-muted">•</span>
-                    <span>Verifikasi selesai</span>
-                </div>
-                <div class="flex items-center gap-2 text-gray-700">
-                    <span class="font-medium">10.12</span>
-                    <span class="klinika-muted">•</span>
-                    <span>Obat siap</span>
-                </div>
-                <div class="text-xs klinika-muted italic pt-1">
-                    Penyerahan: belum dicatat
-                </div>
+                @forelse ($timeline as $t)
+                    <div class="flex items-center gap-2 text-gray-700">
+                        <span class="font-medium">{{ $t['time'] }}</span>
+                        <span class="klinika-muted">&bull;</span>
+                        <span>{{ $t['label'] }}</span>
+                    </div>
+                @empty
+                    <div class="text-xs klinika-muted">Belum ada catatan aktivitas farmasi.</div>
+                @endforelse
+                @if (! $visit->medication_dispensed_at)
+                    <div class="text-xs klinika-muted italic pt-1">
+                        Penyerahan: belum dicatat
+                    </div>
+                @endif
             </div>
         </div>
     </div>
 
-    {{-- Notice Box --}}
-    <div class="rounded-xl border border-teal-200 bg-teal-50/70 p-4 flex items-start gap-3 text-sm">
-        <span class="text-teal-600 font-bold shrink-0 mt-0.5">ⓘ</span>
-        <div>
-            <span class="font-semibold" style="color:var(--klinika-teal)">Catat penyerahan hanya setelah obat diterima pasien</span>
-            <span class="klinika-muted ml-1">— Tindakan mengurangi stok 10 dan 5 tablet, menandai resep Diserahkan, serta mengarahkan kunjungan ke kasir.</span>
+    {{-- Notice Box & Action Buttons --}}
+    @if (! $visit->medication_dispensed_at)
+        <div class="rounded-xl border border-teal-200 bg-teal-50/70 p-4 flex items-start gap-3 text-sm">
+            <span class="text-teal-600 font-bold shrink-0 mt-0.5">&#9432;</span>
+            <div>
+                <span class="font-semibold" style="color:var(--klinika-teal)">Catat penyerahan hanya setelah obat diterima pasien</span>
+                <span class="klinika-muted ml-1">&mdash; Tindakan mengurangi stok obat terkait, menandai resep Diserahkan, dan memperbarui tagihan kasir.</span>
+            </div>
         </div>
-    </div>
 
-    {{-- Action Buttons --}}
-    <div class="flex flex-wrap items-center gap-3">
-        <button type="button" class="px-5 py-2.5 rounded-lg klinika-primary text-white text-sm font-semibold hover:opacity-90 transition-opacity">
-            Catat penyerahan obat
-        </button>
-        <button type="button" class="px-5 py-2.5 rounded-lg border klinika-border bg-white text-sm font-semibold klinika-muted hover:bg-gray-50 transition-colors">
-            Cetak label obat
-        </button>
-    </div>
+        <div class="flex flex-wrap items-center gap-3">
+            <form method="POST" action="{{ route('apoteker.resep.status', $visit) }}" class="inline">
+                @csrf
+                <input type="hidden" name="status" value="diracik">
+                <input type="hidden" name="pharmacist_notes" class="synced-notes" value="{{ $pharmacyData['notes'] ?? '' }}">
+                <button type="submit" class="px-4 py-2.5 rounded-lg border klinika-border bg-white text-sm font-semibold hover:bg-gray-50 transition-colors" style="color:var(--klinika-text)">
+                    Tandai sedang diracik
+                </button>
+            </form>
 
-    {{-- Subtle footer --}}
-    <div class="pt-2 text-xs klinika-muted flex flex-col sm:flex-row items-center gap-2">
-        <span>Data simulasi • Bukan data pasien nyata</span>
-        <span class="hidden sm:inline">|</span>
-        <span>Klinika RME • Akses tercatat</span>
-    </div>
+            <form method="POST" action="{{ route('apoteker.resep.status', $visit) }}" class="inline">
+                @csrf
+                <input type="hidden" name="status" value="siap_diserahkan">
+                <input type="hidden" name="pharmacist_notes" class="synced-notes" value="{{ $pharmacyData['notes'] ?? '' }}">
+                <button type="submit" class="px-4 py-2.5 rounded-lg border klinika-border bg-white text-sm font-semibold hover:bg-gray-50 transition-colors" style="color:var(--klinika-text)">
+                    Tandai siap diserahkan
+                </button>
+            </form>
+
+            <form method="POST" action="{{ route('apoteker.dispense', $visit) }}" class="inline">
+                @csrf
+                <input type="hidden" name="pharmacist_notes" class="synced-notes" value="{{ $pharmacyData['notes'] ?? '' }}">
+                <button type="submit" class="px-5 py-2.5 rounded-lg klinika-primary text-white text-sm font-semibold hover:opacity-90 transition-opacity">
+                    Catat penyerahan obat
+                </button>
+            </form>
+
+            <button type="button" onclick="window.print()" class="px-5 py-2.5 rounded-lg border klinika-border bg-white text-sm font-semibold klinika-muted hover:bg-gray-50 transition-colors">
+                Cetak label obat
+            </button>
+        </div>
+    @else
+        <div class="flex flex-wrap items-center gap-3">
+            <button type="button" onclick="window.print()" class="px-5 py-2.5 rounded-lg border klinika-border bg-white text-sm font-semibold klinika-muted hover:bg-gray-50 transition-colors">
+                Cetak label obat
+            </button>
+            <a href="{{ route('apoteker.resep.index') }}" class="px-5 py-2.5 rounded-lg klinika-primary text-white text-sm font-semibold hover:opacity-90 transition-opacity">
+                Kembali ke daftar resep
+            </a>
+        </div>
+    @endif
 
 </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const notesBox = document.getElementById('pharmacist_notes_input');
+    const hiddenInputs = document.querySelectorAll('.synced-notes');
+    if (notesBox && hiddenInputs.length > 0) {
+        notesBox.addEventListener('input', function () {
+            hiddenInputs.forEach(inp => inp.value = notesBox.value);
+        });
+    }
+});
+</script>
+@endpush

@@ -28,34 +28,48 @@
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="bg-white rounded-xl border klinika-border p-5">
             <p class="text-xs klinika-muted font-medium">Menunggu verifikasi</p>
-            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">6</p>
+            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $stats['menunggu'] }}</p>
             <p class="text-xs klinika-muted mt-1">Resep dari RME final</p>
         </div>
         <div class="bg-white rounded-xl border klinika-border p-5">
-            <p class="text-xs klinika-muted font-medium">Sedang diracik</p>
-            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">3</p>
+            <p class="text-xs klinika-muted font-medium">Sedang diracik / siap</p>
+            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $stats['diracik'] }}</p>
             <p class="text-xs klinika-muted mt-1">Dalam proses apoteker</p>
         </div>
         <div class="bg-white rounded-xl border klinika-border p-5">
             <p class="text-xs klinika-muted font-medium">Diserahkan hari ini</p>
-            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">28</p>
+            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $stats['diserahkan_hari_ini'] }}</p>
             <p class="text-xs klinika-muted mt-1">Stok telah dikurangi</p>
         </div>
         <div class="bg-white rounded-xl border klinika-border p-5">
             <p class="text-xs klinika-muted font-medium">Stok di bawah minimum</p>
-            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">2</p>
+            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $stats['stok_rendah'] }}</p>
             <p class="text-xs klinika-muted mt-1">Perlu pengadaan</p>
         </div>
     </div>
 
     {{-- Amber Alert Box --}}
-    <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 flex items-start gap-3 text-sm">
-        <span class="text-amber-500 font-bold shrink-0 mt-0.5">ⓘ</span>
-        <div>
-            <span class="font-semibold text-amber-900">Persediaan perlu ditinjau</span>
-            <span class="text-amber-800 ml-1">Oralit sachet: 18 dari minimum 30. Cetirizine 10 mg: 12 dari minimum 20.</span>
+    @if ($lowStockMedicines->isNotEmpty())
+        <div class="rounded-xl border border-amber-200 bg-amber-50/70 p-4 flex items-start gap-3 text-sm">
+            <span class="text-amber-500 font-bold shrink-0 mt-0.5">&#9432;</span>
+            <div>
+                <span class="font-semibold text-amber-900">Persediaan perlu ditinjau</span>
+                <span class="text-amber-800 ml-1">
+                    {{ $lowStockMedicines->map(fn ($m) => "{$m->full_name}: {$m->stock} dari minimum {$m->min_stock}")->implode('. ') }}.
+                </span>
+            </div>
         </div>
-    </div>
+    @else
+        <div class="rounded-xl border border-teal-200 bg-teal-50/70 p-4 flex items-start gap-3 text-sm">
+            <span class="text-teal-600 font-bold shrink-0 mt-0.5">&#9432;</span>
+            <div>
+                <span class="font-semibold" style="color:var(--klinika-teal)">Persediaan terkendali</span>
+                <span class="klinika-muted ml-1">
+                    {{ $inventoryStats['active_medicines'] > 0 ? 'Seluruh obat aktif berada di atas stok minimum.' : 'Belum ada data obat di katalog. Tambahkan melalui menu Data obat.' }}
+                </span>
+            </div>
+        </div>
+    @endif
 
     {{-- Resep Terbaru Table Card --}}
     <div class="bg-white rounded-xl border klinika-border overflow-hidden">
@@ -74,72 +88,45 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y klinika-border">
-                    <tr class="hover:bg-gray-50/50 transition-colors">
-                        <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-text)">RX-20261006-023</td>
-                        <td class="py-3.5 px-5">
-                            <div class="font-medium" style="color:var(--klinika-text)">Siti Aminah</div>
-                            <div class="text-xs klinika-muted">RM-000128</div>
-                        </td>
-                        <td class="py-3.5 px-5 klinika-muted">KJ-20261006-023</td>
-                        <td class="py-3.5 px-5 klinika-muted">Menunggu verifikasi</td>
-                        <td class="py-3.5 px-5">
-                            <a href="{{ route('apoteker.resep.show', 'RX-20261006-023') }}" class="font-semibold klinika-primary-text hover:underline">
-                                Verifikasi resep →
-                            </a>
-                        </td>
-                    </tr>
-                    <tr class="hover:bg-gray-50/50 transition-colors">
-                        <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-text)">RX-20261006-021</td>
-                        <td class="py-3.5 px-5">
-                            <div class="font-medium" style="color:var(--klinika-text)">Dewi Kartika</div>
-                            <div class="text-xs klinika-muted">RM-000130</div>
-                        </td>
-                        <td class="py-3.5 px-5 klinika-muted">KJ-20261006-021</td>
-                        <td class="py-3.5 px-5 klinika-muted">Diracik</td>
-                        <td class="py-3.5 px-5">
-                            <a href="{{ route('apoteker.resep.show', 'RX-20261006-021') }}" class="font-semibold klinika-primary-text hover:underline">
-                                Lanjutkan →
-                            </a>
-                        </td>
-                    </tr>
-                    <tr class="hover:bg-gray-50/50 transition-colors">
-                        <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-text)">RX-20261006-019</td>
-                        <td class="py-3.5 px-5">
-                            <div class="font-medium" style="color:var(--klinika-text)">Hendra Wijaya</div>
-                            <div class="text-xs klinika-muted">RM-000135</div>
-                        </td>
-                        <td class="py-3.5 px-5 klinika-muted">KJ-20261006-019</td>
-                        <td class="py-3.5 px-5 klinika-muted">Siap diserahkan</td>
-                        <td class="py-3.5 px-5">
-                            <a href="{{ route('apoteker.resep.show', 'RX-20261006-019') }}" class="font-semibold klinika-primary-text hover:underline">
-                                Serahkan →
-                            </a>
-                        </td>
-                    </tr>
-                    <tr class="hover:bg-gray-50/50 transition-colors">
-                        <td class="py-3.5 px-5 font-semibold" style="color:var(--klinika-text)">RX-20261006-018</td>
-                        <td class="py-3.5 px-5">
-                            <div class="font-medium" style="color:var(--klinika-text)">Lilis Suryani</div>
-                            <div class="text-xs klinika-muted">RM-000136</div>
-                        </td>
-                        <td class="py-3.5 px-5 klinika-muted">KJ-20261006-018</td>
-                        <td class="py-3.5 px-5 klinika-muted">Diserahkan</td>
-                        <td class="py-3.5 px-5">
-                            <a href="{{ route('apoteker.resep.show', 'RX-20261006-018') }}" class="font-semibold klinika-primary-text hover:underline">
-                                Lihat detail →
-                            </a>
-                        </td>
-                    </tr>
+                    @forelse ($resep as $row)
+                        @php
+                            $actionLabel = match ($row['status']) {
+                                'Menunggu verifikasi' => 'Verifikasi resep →',
+                                'Diracik' => 'Lanjutkan →',
+                                'Siap diserahkan' => 'Serahkan →',
+                                default => 'Lihat detail →',
+                            };
+                        @endphp
+                        <tr class="hover:bg-gray-50/50 transition-colors">
+                            <td class="py-3.5 px-5">
+                                <div class="font-semibold" style="color:var(--klinika-text)">{{ $row['id'] }}</div>
+                                <div class="text-xs klinika-muted">{{ $row['tanggal'] }} &bull; {{ $row['masuk'] }}</div>
+                            </td>
+                            <td class="py-3.5 px-5">
+                                <div class="font-medium" style="color:var(--klinika-text)">{{ $row['pasien'] }}</div>
+                                <div class="text-xs klinika-muted">{{ $row['rm'] }}</div>
+                            </td>
+                            <td class="py-3.5 px-5 klinika-muted">{{ $row['kunjungan'] }}</td>
+                            <td class="py-3.5 px-5 klinika-muted">{{ $row['status'] }}</td>
+                            <td class="py-3.5 px-5">
+                                <a href="{{ route('apoteker.resep.show', $row['id']) }}" class="font-semibold klinika-primary-text hover:underline">
+                                    {{ $actionLabel }}
+                                </a>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5" class="py-8 px-5 text-center text-xs klinika-muted">
+                                Belum ada resep final dari dokter di klinik ini.
+                            </td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
         <div class="px-5 py-3 border-t klinika-border flex flex-col sm:flex-row items-center justify-between gap-2 text-xs klinika-muted">
-            <span>Menampilkan 1–4 dari 4 data simulasi</span>
-            <div class="flex items-center gap-2">
-                <span class="hover:underline cursor-pointer">Sebelumnya</span>
-                <span class="px-2 py-0.5 rounded font-semibold text-white klinika-primary">1</span>
-                <span class="hover:underline cursor-pointer">Berikutnya</span>
-            </div>
+            <span>Menampilkan {{ count($resep) }} resep terbaru</span>
+            <a href="{{ route('apoteker.resep.index') }}" class="font-semibold klinika-primary-text hover:underline">Lihat semua resep &rarr;</a>
         </div>
     </div>
 
@@ -147,10 +134,10 @@
     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
         <div class="bg-white rounded-xl border klinika-border p-5">
             <h3 class="font-bold text-base" style="color:var(--klinika-text)">Kontrol persediaan</h3>
-            <p class="text-xs klinika-muted mt-2">86 item obat aktif • 124 batch tersimpan</p>
-            <p class="text-xs klinika-muted mt-1">Batch mendekati kedaluwarsa: 3</p>
+            <p class="text-xs klinika-muted mt-2">{{ $inventoryStats['active_medicines'] }} item obat aktif &bull; {{ $inventoryStats['total_batches'] }} batch tersimpan</p>
+            <p class="text-xs klinika-muted mt-1">Batch mendekati kedaluwarsa (&le; 90 hari): {{ $inventoryStats['expiring_batches'] }}</p>
             <a href="{{ route('apoteker.stok.index') }}" class="inline-block mt-3 text-sm font-semibold klinika-primary-text hover:underline">
-                Buka stok &amp; mutasi →
+                Buka stok &amp; mutasi &rarr;
             </a>
         </div>
         <div class="bg-white rounded-xl border klinika-border p-5">
@@ -159,13 +146,6 @@
                 Verifikasi pasien, resep, jumlah, dan batch. Serahkan hanya resep final; pengurangan stok serta perubahan status dicatat dalam satu transaksi.
             </p>
         </div>
-    </div>
-
-    {{-- Subtle footer --}}
-    <div class="pt-2 text-xs klinika-muted flex flex-col sm:flex-row items-center gap-2">
-        <span>Data simulasi • Bukan data pasien nyata</span>
-        <span class="hidden sm:inline">|</span>
-        <span>Klinika RME • Akses tercatat</span>
     </div>
 
 </div>

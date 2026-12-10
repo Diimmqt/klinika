@@ -46,7 +46,7 @@
             <p class="text-xs klinika-muted">
                 {{ $invoiceData['visit']['visit_number'] }} &bull; {{ $invoiceData['visit']['date_time'] }} | {{ $invoiceData['visit']['poli'] }} | {{ $invoiceData['visit']['doctor'] }} | {{ $invoiceData['visit']['insurance'] }} | {{ $invoiceData['visit']['queue_code'] }}
             </p>
-            <a href="#" class="inline-flex items-center gap-1 klinika-primary-text hover:underline text-xs font-medium">
+            <a href="{{ !empty($invoiceData['visit_id']) ? route('visits.show', $invoiceData['visit_id']) : '#' }}" class="inline-flex items-center gap-1 klinika-primary-text hover:underline text-xs font-medium">
                 Lihat riwayat &rarr;
             </a>
         </div>
@@ -130,10 +130,17 @@
             </div>
 
             <div class="pt-4 border-t" style="border-color:var(--klinika-border)">
-                <a href="{{ route('kasir.payment', $invoiceData['invoice_number']) }}"
-                   class="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold text-white transition-opacity hover:opacity-90 klinika-primary">
-                    Lanjut pembayaran &rarr;
-                </a>
+                @if (!empty($invoiceData['is_paid']))
+                    <a href="{{ route('kasir.receipt', $invoiceData['invoice_number']) }}"
+                       class="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold text-white transition-opacity hover:opacity-90 klinika-primary">
+                        Lihat kuitansi &rarr;
+                    </a>
+                @else
+                    <a href="{{ route('kasir.payment', $invoiceData['invoice_number']) }}"
+                       class="w-full inline-flex items-center justify-center px-4 py-2.5 rounded-lg text-sm font-semibold text-white transition-opacity hover:opacity-90 klinika-primary">
+                        Lanjut pembayaran &rarr;
+                    </a>
+                @endif
             </div>
         </div>
     </div>

@@ -22,7 +22,7 @@
         <div>
             <h2 class="text-2xl font-bold text-slate-900 tracking-tight">Pemeriksaan awal</h2>
             <p class="text-xs text-slate-500 mt-0.5">
-                Ns. Maya Putri • Catat hasil pengukuran untuk encounter ini saja.
+                {{ auth()->user()?->name ?? 'Perawat Pemeriksa' }} • Catat hasil pengukuran untuk encounter ini saja.
             </p>
         </div>
         <div>
@@ -57,7 +57,7 @@
             <span>|</span>
             <span class="text-slate-800 font-bold">{{ $queue->poli->name }}</span>
             <span>|</span>
-            <span>{{ $queue->visit->practitioner->name ?? 'dr. Andi Prasetyo' }}</span>
+            <span>{{ $queue->visit->practitioner->name ?? 'Belum ditentukan' }}</span>
             <span>|</span>
             <span>Umum / pribadi</span>
             <span>|</span>
@@ -295,7 +295,7 @@
                 <!-- Petugas Pelaksana -->
                 <div class="p-5 rounded-2xl bg-teal-50/70 border border-teal-100 text-xs text-teal-900">
                     <span class="font-bold block">Petugas Pemeriksa:</span>
-                    <span class="mt-0.5 block">Ns. Maya Putri (Perawat Poli)</span>
+                    <span class="mt-0.5 block">{{ auth()->user()?->name ?? 'Perawat Pemeriksa' }} (Perawat Poli)</span>
                     <span class="text-[11px] text-teal-700 block mt-1">Waktu: {{ now()->translatedFormat('d F Y, H:i') }} WIB</span>
                 </div>
             </div>

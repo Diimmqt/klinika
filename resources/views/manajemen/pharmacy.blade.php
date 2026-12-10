@@ -113,7 +113,8 @@
             </div>
             <div class="p-5 space-y-3.5">
                 @php
-                    $maxOut = max(1, max(array_column($report['top_prescribed'], 'keluar_7h')));
+                    $topCounts = array_column($report['top_prescribed'], 'keluar_7h');
+                    $maxOut = $topCounts !== [] ? max(1, max($topCounts)) : 1;
                 @endphp
                 @foreach($report['top_prescribed'] as $top)
                     @php

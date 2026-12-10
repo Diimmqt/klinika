@@ -33,7 +33,7 @@
                 <h3 class="text-lg font-bold">{{ $confirmData['patient']['name'] }}</h3>
                 <span class="px-3 py-1 rounded-full text-xs font-semibold" style="background:#E6F7F7;color:#087F83">Menunggu kasir</span>
             </div>
-            <p class="text-xs klinika-muted mt-1">{{ $confirmData['patient']['mrn'] }} &bull; NIK 3273015405880002</p>
+            <p class="text-xs klinika-muted mt-1">{{ $confirmData['patient']['mrn'] }} &bull; NIK {{ $confirmData['patient']['nik'] }}</p>
             <p class="text-xs klinika-muted mt-2 pt-2 border-t">{{ $confirmData['patient']['visit_number'] }} &bull; {{ $confirmData['patient']['visit_date'] }} | {{ $confirmData['patient']['poli'] }}</p>
         </div>
 

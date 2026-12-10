@@ -17,6 +17,8 @@ class PractitionerController extends Controller
 {
     public function index(Request $request): View
     {
+        Practitioner::syncMissingUsersForClinic(User::activeClinicCode());
+
         $search = trim((string) $request->query('search', ''));
         $profession = (string) $request->query('profession', '');
         $poliId = $request->query('poli_id');

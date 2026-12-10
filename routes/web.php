@@ -10,6 +10,7 @@ use App\Http\Controllers\Admin\SuperAdminController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Auth\ActivateAccountController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\ApotekerController;
 use App\Http\Controllers\CashierController;
 use App\Http\Controllers\DashboardController;
@@ -37,6 +38,10 @@ Route::get('/activate-account/{user}', ActivateAccountController::class)->name('
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login']);
 Route::match(['get', 'post'], '/logout', [LoginController::class, 'logout'])->name('logout');
+Route::get('/lupa-kata-sandi', [PasswordResetController::class, 'showForgotForm'])->name('password.request');
+Route::post('/lupa-kata-sandi', [PasswordResetController::class, 'sendForgotEmail'])->middleware('throttle:5,1')->name('password.email');
+Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
+Route::post('/reset-password', [PasswordResetController::class, 'reset'])->name('password.update');
 
 // ── Role Manajemen (Read-only & langsung dapat diuji via URL) ─
 Route::prefix('manajemen')->name('manajemen.')->group(function () {
@@ -63,13 +68,17 @@ Route::patch('tenaga-kesehatan/{practitioner}/toggle-status', [PractitionerContr
 Route::middleware('auth')->group(function () {
 
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/pengaturan', [PasswordResetController::class, 'settings'])->name('account.settings');
+    Route::post('/pengaturan/kata-sandi', [PasswordResetController::class, 'updatePassword'])->name('account.password.update');
+    Route::post('/pengaturan/kirim-reset-email', [PasswordResetController::class, 'sendSelfResetEmail'])->name('account.password.email');
 
     Route::post('patients/{patient}/cari-ihs', [PatientController::class, 'syncIhs'])->name('patients.sync-ihs');
     Route::resource('patients', PatientController::class);
     Route::get('/patients/{patient}/visits/create', [VisitController::class, 'createForPatient'])->name('patients.visits.create');
 
+    Route::get('/visits/confirm', [VisitController::class, 'showConfirm'])->name('visits.confirm.show');
     Route::post('/visits/confirm', [VisitController::class, 'confirm'])->name('visits.confirm');
-    Route::resource('visits', VisitController::class);
+    Route::resource('visits', VisitController::class)->whereNumber('visit');
     Route::get('/kunjungan', [VisitController::class, 'index']);
 
     Route::get('queues', [QueueController::class, 'index'])->name('queues.index');
@@ -119,6 +128,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [ApotekerController::class, 'index'])->name('index');
         Route::get('/resep', [ApotekerController::class, 'resepIndex'])->name('resep.index');
         Route::get('/resep/{rx}', [ApotekerController::class, 'resepShow'])->name('resep.show');
+        Route::post('/resep/{visit}/status', [ApotekerController::class, 'updateResepStatus'])->name('resep.status');
         Route::get('/obat', [ApotekerController::class, 'obatIndex'])->name('obat.index');
         Route::post('/obat', [ApotekerController::class, 'obatStore'])->name('obat.store');
         Route::get('/stok', [ApotekerController::class, 'stokIndex'])->name('stok.index');

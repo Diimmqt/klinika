@@ -52,43 +52,48 @@
     <div class="klinika-card overflow-hidden">
         <div class="p-4 border-b klinika-border">
             <h3 class="font-semibold text-sm mb-3" style="color:var(--klinika-text)">
-                Kunjungan &bull; {{ \Carbon\Carbon::now()->translatedFormat('j F Y') }}
+                Kunjungan {{ $date !== '' ? '• '.\Carbon\Carbon::parse($date)->translatedFormat('j F Y') : '• Semua Tanggal' }}
             </h3>
 
             {{-- Search & Filters --}}
-            <div class="flex flex-col sm:flex-row gap-3">
+            <form method="GET" action="{{ route('visits.index') }}" class="flex flex-col sm:flex-row gap-3">
                 <div class="relative flex-1">
                     <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 klinika-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
                     </svg>
                     <input type="text"
+                           name="search"
+                           value="{{ $search }}"
                            placeholder="Cari pasien, RM, atau ID kunjungan"
                            class="w-full pl-9 pr-4 py-2 rounded-lg border klinika-border text-sm focus:outline-none focus:ring-2"
                            style="focus:ring-color:var(--klinika-primary);background:#fff">
                 </div>
 
                 <div class="relative">
-                    <select class="appearance-none px-3.5 py-2 pr-8 rounded-lg border klinika-border text-sm focus:outline-none bg-white">
+                    <select name="status" onchange="this.form.submit()" class="appearance-none px-3.5 py-2 pr-8 rounded-lg border klinika-border text-sm focus:outline-none bg-white">
                         <option value="">Semua status</option>
-                        <option value="terdaftar">Terdaftar</option>
-                        <option value="pelayanan">Dalam pelayanan</option>
-                        <option value="selesai">Selesai</option>
-                        <option value="batal">Dibatalkan</option>
+                        <option value="registered" {{ in_array($status, ['registered', 'terdaftar'], true) ? 'selected' : '' }}>Terdaftar</option>
+                        <option value="in_progress" {{ in_array($status, ['in_progress', 'pelayanan'], true) ? 'selected' : '' }}>Dalam pelayanan</option>
+                        <option value="completed" {{ in_array($status, ['completed', 'selesai'], true) ? 'selected' : '' }}>Selesai</option>
+                        <option value="cancelled" {{ in_array($status, ['cancelled', 'batal'], true) ? 'selected' : '' }}>Dibatalkan</option>
                     </select>
                     <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5" style="color:var(--klinika-muted)">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
                     </div>
                 </div>
 
-                <div class="relative">
-                    <select class="appearance-none px-3.5 py-2 pr-8 rounded-lg border klinika-border text-sm focus:outline-none bg-white">
-                        <option value="">{{ \Carbon\Carbon::now()->translatedFormat('j F Y') }}</option>
-                    </select>
-                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2.5" style="color:var(--klinika-muted)">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-                    </div>
+                <div>
+                    <input type="date"
+                           name="date"
+                           value="{{ $date }}"
+                           onchange="this.form.submit()"
+                           class="px-3.5 py-2 rounded-lg border klinika-border text-sm focus:outline-none bg-white">
                 </div>
-            </div>
+
+                <button type="submit" class="px-4 py-2 rounded-lg text-sm font-semibold text-white klinika-primary hover:opacity-90">
+                    Filter
+                </button>
+            </form>
         </div>
 
         {{-- Table --}}
@@ -105,54 +110,70 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y" style="border-color:var(--klinika-border)">
-                    @foreach ($visits as $v)
-                    <tr class="hover:bg-gray-50 transition-colors">
-                        <td class="px-4 py-3">
-                            <div class="font-semibold text-xs" style="color:var(--klinika-text)">{{ $v['id'] }}</div>
-                            <div class="text-xs klinika-muted mt-0.5">{{ $v['patient_name'] }} &bull; {{ $v['rm'] }}</div>
-                        </td>
-                        <td class="px-4 py-3">
-                            <div class="text-xs font-medium" style="color:var(--klinika-text)">{{ $v['poli'] }}</div>
-                            <div class="text-xs klinika-muted">{{ $v['doctor'] }}</div>
-                        </td>
-                        <td class="px-4 py-3">
-                            @php
-                                $badgeStyle = match($v['status']) {
-                                    'Terdaftar' => 'background:#EFF6FF;color:#1D4ED8;',
-                                    'Dalam pelayanan' => 'background:#EFF6FF;color:#2563EB;',
-                                    'Dibatalkan' => 'background:#FFF1F2;color:#BE123C;',
-                                    'Selesai' => 'background:#DCFCE7;color:#15803D;',
-                                    default => 'background:#F3F4F6;color:#374151;'
-                                };
-                            @endphp
-                            <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium" style="{{ $badgeStyle }}">
-                                {{ $v['status'] }}
-                            </span>
-                        </td>
-                        <td class="px-4 py-3 text-xs" style="color:var(--klinika-text)">
-                            {{ $v['tahap'] }}
-                        </td>
-                        <td class="px-4 py-3 text-xs font-medium" style="color:var(--klinika-text)">
-                            {{ $v['antrean'] }}
-                        </td>
-                        <td class="px-4 py-3">
-                            <a href="#" class="inline-flex items-center gap-1 text-xs font-medium klinika-primary-text hover:underline">
-                                {{ $v['action_label'] }} <span aria-hidden="true">&rarr;</span>
-                            </a>
-                        </td>
-                    </tr>
-                    @endforeach
+                    @forelse ($visits as $v)
+                        @php
+                            $statusLabel = match ($v->status) {
+                                'registered' => 'Terdaftar',
+                                'in_progress' => 'Dalam pelayanan',
+                                'completed' => 'Selesai',
+                                'cancelled' => 'Dibatalkan',
+                                default => ucfirst((string) $v->status),
+                            };
+                            $badgeStyle = match ($v->status) {
+                                'registered' => 'background:#EFF6FF;color:#1D4ED8;',
+                                'in_progress' => 'background:#EFF6FF;color:#2563EB;',
+                                'cancelled' => 'background:#FFF1F2;color:#BE123C;',
+                                'completed' => 'background:#DCFCE7;color:#15803D;',
+                                default => 'background:#F3F4F6;color:#374151;',
+                            };
+                            $tahap = $v->status === 'cancelled'
+                                ? 'Tidak dilayani'
+                                : ($v->queue?->status_label ?? $statusLabel);
+                        @endphp
+                        <tr class="hover:bg-gray-50 transition-colors">
+                            <td class="px-4 py-3">
+                                <div class="font-semibold text-xs" style="color:var(--klinika-text)">{{ $v->visit_number }}</div>
+                                <div class="text-xs klinika-muted mt-0.5">{{ $v->patient?->name ?? '—' }} &bull; {{ $v->patient?->medical_record_number ?? '—' }}</div>
+                            </td>
+                            <td class="px-4 py-3">
+                                <div class="text-xs font-medium" style="color:var(--klinika-text)">{{ $v->poli?->name ?? '—' }}</div>
+                                <div class="text-xs klinika-muted">{{ $v->practitioner?->name ?? 'Belum ditentukan' }}</div>
+                            </td>
+                            <td class="px-4 py-3">
+                                <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium" style="{{ $badgeStyle }}">
+                                    {{ $statusLabel }}
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 text-xs" style="color:var(--klinika-text)">
+                                {{ $tahap }}
+                            </td>
+                            <td class="px-4 py-3 text-xs font-medium" style="color:var(--klinika-text)">
+                                {{ $v->queue?->queue_code ?? '—' }}
+                            </td>
+                            <td class="px-4 py-3">
+                                <a href="{{ route('visits.show', $v) }}" class="inline-flex items-center gap-1 text-xs font-medium klinika-primary-text hover:underline">
+                                    Buka <span aria-hidden="true">&rarr;</span>
+                                </a>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="px-4 py-8 text-center text-xs klinika-muted">
+                                Belum ada data kunjungan yang sesuai filter di klinik ini.
+                            </td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
 
         {{-- Pagination footer --}}
         <div class="px-4 py-3 border-t klinika-border flex flex-col sm:flex-row items-center justify-between gap-2 text-xs klinika-muted">
-            <span>Menampilkan 1–5 dari 5 data simulasi</span>
-            <div class="flex items-center gap-3">
-                <span class="opacity-50 cursor-not-allowed">Sebelumnya</span>
-                <span class="font-semibold text-slate-800">1</span>
-                <span class="opacity-50 cursor-not-allowed">Berikutnya</span>
+            <span>
+                Menampilkan {{ $visits->firstItem() ?? 0 }}–{{ $visits->lastItem() ?? 0 }} dari {{ $visits->total() }} kunjungan
+            </span>
+            <div>
+                {{ $visits->links() }}
             </div>
         </div>
     </div>

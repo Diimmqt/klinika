@@ -141,13 +141,17 @@ class ClinicSatusehatController extends Controller
             ->get()
             ->groupBy('local_id');
 
-        $visitRows = $visits->map(fn (Visit $v) => [
-            'visit' => $v,
-            'state' => $clinic->isSatusehatEnabled() ? $v->satusehat_state : null,
-            'synced' => (int) ($counts[$v->id]?->firstWhere('status', 'synced')?->total ?? 0),
-            'pending' => (int) ($counts[$v->id]?->firstWhere('status', 'pending')?->total ?? 0),
-            'failed' => (int) ($counts[$v->id]?->firstWhere('status', 'failed')?->total ?? 0),
-        ]);
+        $visitRows = $visits->map(function (Visit $v) use ($clinic, $counts) {
+            $group = $counts->get($v->id);
+
+            return [
+                'visit' => $v,
+                'state' => $clinic->isSatusehatEnabled() ? $v->satusehat_state : null,
+                'synced' => (int) ($group?->firstWhere('status', 'synced')?->total ?? 0),
+                'pending' => (int) ($group?->firstWhere('status', 'pending')?->total ?? 0),
+                'failed' => (int) ($group?->firstWhere('status', 'failed')?->total ?? 0),
+            ];
+        });
 
         return view('admin.satusehat.index', compact(
             'clinic',

@@ -6,7 +6,7 @@
 @section('breadcrumb')
     <a href="{{ route('dashboard') }}" class="hover:underline klinika-primary-text">Beranda</a>
     <span class="mx-1">/</span>
-    <a href="{{ route('kasir.show', 'INV-20261006-023') }}" class="hover:underline klinika-primary-text">INV-20261006-023</a>
+    <a href="{{ route('kasir.show', $receiptData['invoice_number']) }}" class="hover:underline klinika-primary-text">{{ $receiptData['invoice_number'] }}</a>
     <span class="mx-1">/</span>
     <span>Kuitansi</span>
 @endsection
@@ -56,7 +56,7 @@
             <p class="text-xs klinika-muted">
                 {{ $receiptData['visit']['visit_number'] }} &bull; {{ $receiptData['visit']['date_time'] }} | {{ $receiptData['visit']['poli'] }} | {{ $receiptData['visit']['doctor'] }} | {{ $receiptData['visit']['insurance'] }} | {{ $receiptData['visit']['queue_code'] }}
             </p>
-            <a href="#" class="inline-flex items-center gap-1 klinika-primary-text hover:underline text-xs font-medium">
+            <a href="{{ !empty($receiptData['visit_id']) ? route('visits.show', $receiptData['visit_id']) : '#' }}" class="inline-flex items-center gap-1 klinika-primary-text hover:underline text-xs font-medium">
                 Lihat riwayat &rarr;
             </a>
         </div>

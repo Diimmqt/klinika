@@ -76,7 +76,7 @@
             </div>
             <div>
                 <span class="text-slate-400 block text-[11px]">Dokter Pemeriksa:</span>
-                <span class="font-semibold text-teal-800">{{ auth()->user()?->name ?? 'dr. Andi Prasetyo' }}</span>
+                <span class="font-semibold text-teal-800">{{ auth()->user()?->name ?? ($queue->visit->practitioner?->name ?? 'Dokter Pemeriksa') }}</span>
             </div>
         </div>
     </div>

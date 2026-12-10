@@ -38,6 +38,12 @@ class StoreVisitRequest extends FormRequest
                     ? Rule::exists('polis', 'id')->where('klinik_id', $klinikId)
                     : 'exists:polis,id',
             ],
+            'practitioner_id' => [
+                'nullable',
+                $klinikId
+                    ? Rule::exists('practitioners', 'id')->where('klinik_id', $klinikId)
+                    : 'exists:practitioners,id',
+            ],
             'visit_date' => [
                 'required',
                 'date',
@@ -60,6 +66,7 @@ class StoreVisitRequest extends FormRequest
         return [
             'patient_id' => 'Pasien',
             'poli_id' => 'Poli Tujuan',
+            'practitioner_id' => 'Dokter Tujuan',
             'visit_date' => 'Tanggal Kunjungan',
             'complaint' => 'Keluhan Pasien',
         ];
@@ -77,6 +84,7 @@ class StoreVisitRequest extends FormRequest
             'patient_id.exists' => 'Data pasien yang dipilih tidak ditemukan di sistem.',
             'poli_id.required' => 'Poli tujuan pelayanan wajib dipilih.',
             'poli_id.exists' => 'Poli tujuan tidak valid.',
+            'practitioner_id.exists' => 'Dokter tujuan tidak ditemukan di klinik ini.',
             'visit_date.required' => 'Tanggal kunjungan wajib diisi.',
             'visit_date.date' => 'Format tanggal kunjungan tidak valid.',
         ];

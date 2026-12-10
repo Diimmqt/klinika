@@ -23,13 +23,14 @@ class NurseController extends Controller
         $poliId = $request->input('poli_id');
 
         $baseQuery = Queue::with(['visit.patient', 'poli'])
-            ->whereDate('queue_date', $date);
+            ->whereDate('queue_date', $date)
+            ->whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'));
 
         if ($poliId) {
             $baseQuery->where('poli_id', $poliId);
         }
 
-        // 4 KPI Counters sesuai Figma
+        // 4 KPI Counters
         $menungguCount = (clone $baseQuery)->where('status', 'menunggu')->count();
         $sedangDiperiksaCount = (clone $baseQuery)->whereIn('status', ['dipanggil', 'sedang_dilayani'])->count();
         $selesaiCount = (clone $baseQuery)->where('status', 'selesai')->count();
@@ -54,10 +55,19 @@ class NurseController extends Controller
             ->paginate(10)
             ->withQueryString();
 
+        $completedQueues = (clone $baseQuery)
+            ->where('status', 'selesai')
+            ->orderBy('updated_at', 'desc')
+            ->get()
+            ->filter(fn (Queue $q) => ! empty($q->visit?->assessment_data['vital_signs']) && empty($q->visit?->assessment_data['is_draft']))
+            ->take(8)
+            ->values();
+
         $polis = Poli::where('is_active', true)->orderBy('name')->get();
 
         return view('nurse.index', compact(
             'waitingQueues',
+            'completedQueues',
             'menungguCount',
             'sedangDiperiksaCount',
             'selesaiCount',
@@ -186,6 +196,7 @@ class NurseController extends Controller
 
         try {
             DB::transaction(function () use ($request, $queue, $action) {
+                $existingPayload = $queue->visit->clinical_payload;
                 $assessmentPayload = [
                     'keluhan_utama' => $request->input('keluhan_utama'),
                     'vital_signs' => [
@@ -199,14 +210,21 @@ class NurseController extends Controller
                         'skala_nyeri' => $request->input('skala_nyeri'),
                     ],
                     'catatan_perawat' => $request->input('observasi'),
-                    'recorded_by' => auth()->user()?->name ?? 'Ns. Maya Putri',
+                    'recorded_by' => auth()->user()?->name ?? 'Perawat Pemeriksa',
                     'recorded_at' => now()->format('Y-m-d H:i:s'),
                     'is_draft' => ($action === 'draft'),
                 ];
 
+                $mergedPayload = $assessmentPayload;
+                if (! empty($existingPayload['doctor_examination']) || ! empty($existingPayload['pharmacy'])) {
+                    $mergedPayload = array_merge($existingPayload, [
+                        'nurse_assessment' => $assessmentPayload,
+                    ]);
+                }
+
                 // Simpan payload assessment terstruktur ke complaint visit tanpa migrasi tambahan
                 $queue->visit->update([
-                    'complaint' => json_encode($assessmentPayload, JSON_UNESCAPED_UNICODE),
+                    'complaint' => json_encode($mergedPayload, JSON_UNESCAPED_UNICODE),
                 ]);
 
                 if ($action === 'submit') {
@@ -215,6 +233,11 @@ class NurseController extends Controller
                         $queue->updateStatus('sedang_dilayani', auth()->id());
                     }
                     $queue->updateStatus('selesai', auth()->id());
+
+                    // Kunjungan tetap berstatus in_progress hingga dokter menyelesaikan pemeriksaan
+                    if (empty($existingPayload['doctor_examination'])) {
+                        $queue->visit->update(['status' => 'in_progress']);
+                    }
                 } else {
                     // Simpan Draf: tandai sedang dilayani bila masih menunggu
                     if ($queue->status === 'menunggu') {

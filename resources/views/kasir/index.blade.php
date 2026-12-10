@@ -129,12 +129,8 @@
         </div>
 
         <div class="px-4 py-3 border-t klinika-border flex items-center justify-between text-xs klinika-muted">
-            <span>Menampilkan {{ count($unpaidInvoices) }} dari {{ $stats['unpaid_count'] }} invoice belum dibayar &bull; cuplikan data simulasi</span>
-            <div class="flex items-center gap-3">
-                <span class="opacity-50 cursor-not-allowed">Sebelumnya</span>
-                <span class="font-semibold text-slate-800">1</span>
-                <span class="opacity-50 cursor-not-allowed">Berikutnya</span>
-            </div>
+            <span>Menampilkan {{ count($unpaidInvoices) }} dari {{ $stats['unpaid_count'] }} invoice belum dibayar</span>
+            <a href="{{ route('kasir.invoices') }}" class="font-semibold klinika-primary-text hover:underline">Lihat semua invoice &rarr;</a>
         </div>
     </div>
 
@@ -144,9 +140,9 @@
         <div class="klinika-card p-5">
             <h3 class="font-semibold text-sm" style="color:var(--klinika-text)">Penerimaan per metode</h3>
             <div class="mt-3 space-y-1.5 text-xs">
-                <p style="color:var(--klinika-text)">Tunai &bull; 26 transaksi &bull; Rp3.840.000</p>
-                <p style="color:var(--klinika-text)">QRIS &bull; 16 transaksi &bull; Rp2.400.000</p>
-                <p style="color:var(--klinika-text)">Transfer &bull; 4 transaksi &bull; Rp600.000</p>
+                @foreach ($methodSummary as $ms)
+                    <p style="color:var(--klinika-text)">{{ $ms['method'] }} &bull; {{ $ms['count'] }} transaksi &bull; {{ $ms['total'] }}</p>
+                @endforeach
             </div>
         </div>
 
@@ -154,7 +150,7 @@
         <div class="klinika-card p-5">
             <h3 class="font-semibold text-sm" style="color:var(--klinika-text)">Rekap shift</h3>
             <div class="mt-3 space-y-1 text-xs">
-                <p style="color:var(--klinika-text)">Modal awal Rp500.000 &bull; Kas tunai Rp4.340.000</p>
+                <p style="color:var(--klinika-text)">Tunai hari ini {{ $cashSummary['tunai_today'] }} &bull; Nontunai {{ $cashSummary['nontunai_today'] }}</p>
                 <p class="klinika-muted">Penutupan shift memerlukan rekonsiliasi.</p>
                 <div class="pt-1">
                     <a href="{{ route('kasir.rekap') }}" class="inline-block font-semibold klinika-primary-text hover:underline">

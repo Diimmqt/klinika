@@ -43,7 +43,7 @@
         <form method="GET" action="{{ route('kasir.rekap') }}" class="flex flex-col sm:flex-row gap-3 items-end">
             <div class="flex-1">
                 <label class="block text-xs font-semibold mb-1" style="color:var(--klinika-text)">Tanggal</label>
-                <input type="text" name="tanggal" value="{{ $tanggal }}"
+                <input type="date" name="tanggal" value="{{ $tanggal }}"
                        class="w-full px-3 py-2 rounded-lg border klinika-border text-sm bg-white focus:outline-none focus:ring-1" style="color:var(--klinika-text)">
             </div>
             <div class="flex-1">
@@ -176,6 +176,8 @@
 
             <form method="POST" action="{{ route('kasir.tutup-shift') }}" class="space-y-4">
                 @csrf
+                <input type="hidden" name="tanggal" value="{{ $tanggal }}">
+                <input type="hidden" name="shift" value="{{ $shift }}">
 
                 <div>
                     <label class="block text-xs font-semibold mb-1" style="color:var(--klinika-text)">Kas fisik terhitung</label>
@@ -235,7 +237,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y klinika-border">
-                    @foreach ($rincianTransaksi as $trx)
+                    @forelse ($rincianTransaksi as $trx)
                         <tr class="hover:bg-slate-50/50 transition-colors">
                             <td class="py-3 px-5 font-mono text-xs klinika-muted">{{ $trx['waktu'] }}</td>
                             <td class="py-3 px-5 font-mono text-xs klinika-primary-text">{{ $trx['invoice'] }}</td>
@@ -248,12 +250,16 @@
                                 </span>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr>
+                            <td colspan="6" class="py-6 px-5 text-center text-xs klinika-muted">Belum ada transaksi pembayaran pada tanggal terpilih.</td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
         <div class="px-5 py-3 klinika-border border-t text-xs klinika-muted">
-            Pembayaran berhasil &bull; Diurutkan dari yang terbaru &bull; Data simulasi
+            Pembayaran berhasil &bull; Diurutkan dari yang terbaru
         </div>
     </div>
 
@@ -277,7 +283,7 @@
                     </tr>
                 </thead>
                 <tbody class="divide-y klinika-border">
-                    @foreach ($riwayatShift as $sh)
+                    @forelse ($riwayatShift as $sh)
                         <tr class="hover:bg-slate-50/50 transition-colors">
                             <td class="py-3 px-5 text-xs klinika-muted">{{ $sh['tanggal'] }}</td>
                             <td class="py-3 px-5 text-xs font-medium" style="color:var(--klinika-text)">{{ $sh['shift'] }}</td>
@@ -289,7 +295,11 @@
                                 <span class="text-xs klinika-muted">Ditutup &bull; {{ $sh['ditutup'] }}</span>
                             </td>
                         </tr>
-                    @endforeach
+                    @empty
+                        <tr>
+                            <td colspan="7" class="py-6 px-5 text-center text-xs klinika-muted">Belum ada riwayat penutupan shift yang tercatat.</td>
+                        </tr>
+                    @endforelse
                 </tbody>
             </table>
         </div>
@@ -299,7 +309,7 @@
 
 <script>
     function hitungSelisih(val) {
-        const saldoDiharapkan = 4340000; // ponytail: hardcoded, replace with PHP var when real data
+        const saldoDiharapkan = {{ $expectedCashNumeric ?? 0 }};
         const kasFisik = parseFloat(val.replace(/\D/g, '')) || 0;
         const selisih = kasFisik - saldoDiharapkan;
         const el = document.getElementById('selisih_kas');

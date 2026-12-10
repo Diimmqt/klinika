@@ -46,7 +46,7 @@
             <p class="text-xs klinika-muted">
                 {{ $paymentData['visit']['visit_number'] }} &bull; {{ $paymentData['visit']['date_time'] }} | {{ $paymentData['visit']['poli'] }} | {{ $paymentData['visit']['doctor'] }} | {{ $paymentData['visit']['insurance'] }} | {{ $paymentData['visit']['queue_code'] }}
             </p>
-            <a href="#" class="inline-flex items-center gap-1 klinika-primary-text hover:underline text-xs font-medium">
+            <a href="{{ !empty($paymentData['visit_id']) ? route('visits.show', $paymentData['visit_id']) : '#' }}" class="inline-flex items-center gap-1 klinika-primary-text hover:underline text-xs font-medium">
                 Lihat riwayat &rarr;
             </a>
         </div>
@@ -93,7 +93,7 @@
                         <input type="text"
                                name="amount_received"
                                id="amount_received"
-                               value="150.000"
+                               value="{{ number_format($paymentData['total'], 0, ',', '.') }}"
                                required
                                class="w-full px-3 py-2 text-xs rounded-lg border bg-white focus:outline-none focus:ring-1 focus:ring-[#087F83]"
                                style="border-color:var(--klinika-border)">
@@ -104,7 +104,7 @@
                         </label>
                         <input type="text"
                                id="change_amount"
-                               value="5.000"
+                               value="0"
                                disabled
                                class="w-full px-3 py-2 text-xs rounded-lg border bg-gray-100 text-gray-700 cursor-not-allowed"
                                style="border-color:var(--klinika-border)">

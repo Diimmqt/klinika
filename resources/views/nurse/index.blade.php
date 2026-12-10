@@ -17,7 +17,7 @@
         <div>
             <h2 class="text-xl font-bold" style="color:var(--klinika-text)">Pemeriksaan awal hari ini</h2>
             <p class="text-sm klinika-muted mt-0.5">
-                Antrean sesuai penugasan &bull; {{ $polis->firstWhere('id', $poliId)?->name ?? 'Poli Umum' }} &bull; {{ auth()->user()?->name ?? 'Ns. Maya Putri' }}
+                Antrean sesuai penugasan &bull; {{ $polis->firstWhere('id', $poliId)?->name ?? 'Semua Poli' }} &bull; {{ auth()->user()?->name ?? 'Perawat Pemeriksa' }}
             </p>
         </div>
         <div>
@@ -33,19 +33,19 @@
         {{-- Card 1: Menunggu awal --}}
         <div class="klinika-card p-4">
             <p class="text-xs klinika-muted font-medium">Menunggu awal</p>
-            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $menungguCount > 0 || $selesaiCount > 0 || $sedangDiperiksaCount > 0 ? $menungguCount : 8 }}</p>
+            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $menungguCount }}</p>
             <p class="text-xs klinika-muted mt-1">Urutan berdasarkan pendaftaran</p>
         </div>
 
         {{-- Card 2: Sedang diperiksa --}}
         <div class="klinika-card p-4">
             <p class="text-xs klinika-muted font-medium">Sedang diperiksa</p>
-            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $sedangDiperiksaCount > 0 ? $sedangDiperiksaCount : 1 }}</p>
+            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $sedangDiperiksaCount }}</p>
             <p class="text-xs klinika-muted mt-1 truncate">
                 @if ($activePatient)
                     {{ $activePatient->queue_code }} &bull; {{ $activePatient->visit->patient->name }}
                 @else
-                    A-022 &bull; Fitri Handayani
+                    Belum ada pasien aktif
                 @endif
             </p>
         </div>
@@ -53,14 +53,14 @@
         {{-- Card 3: Selesai pemeriksaan --}}
         <div class="klinika-card p-4">
             <p class="text-xs klinika-muted font-medium">Selesai pemeriksaan</p>
-            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $selesaiCount > 0 ? $selesaiCount : 23 }}</p>
+            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $selesaiCount }}</p>
             <p class="text-xs klinika-muted mt-1">Dikirim ke antrean dokter</p>
         </div>
 
         {{-- Card 4: Draf belum dikirim --}}
         <div class="klinika-card p-4">
             <p class="text-xs klinika-muted font-medium">Draf belum dikirim</p>
-            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $drafCount > 0 ? $drafCount : 1 }}</p>
+            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $drafCount }}</p>
             <p class="text-xs klinika-muted mt-1">Perlu ditinjau petugas</p>
         </div>
     </div>
@@ -121,88 +121,9 @@
                             </td>
                         </tr>
                     @empty
-                        <tr class="hover:bg-gray-50 transition-colors">
-                            <td class="px-4 py-3 font-semibold text-xs" style="color:var(--klinika-text)">
-                                <span>A-023</span>
-                                <span class="klinika-muted font-normal ml-1">&bull; 09.12</span>
-                            </td>
-                            <td class="px-4 py-3">
-                                <div class="text-xs font-semibold" style="color:var(--klinika-text)">Siti Aminah</div>
-                                <div class="text-[11px] klinika-muted">RM-000128</div>
-                            </td>
-                            <td class="px-4 py-3 text-xs" style="color:var(--klinika-text)">
-                                KJ-20261006-023
-                            </td>
-                            <td class="px-4 py-3 text-xs" style="color:var(--klinika-text)">
-                                Menunggu awal
-                            </td>
-                            <td class="px-4 py-3 text-xs font-medium">
-                                <a href="#" class="inline-flex items-center gap-1 klinika-primary-text hover:underline">
-                                    Panggil & periksa <span aria-hidden="true">&rarr;</span>
-                                </a>
-                            </td>
-                        </tr>
-                        <tr class="hover:bg-gray-50 transition-colors">
-                            <td class="px-4 py-3 font-semibold text-xs" style="color:var(--klinika-text)">
-                                <span>A-024</span>
-                                <span class="klinika-muted font-normal ml-1">&bull; 09.16</span>
-                            </td>
-                            <td class="px-4 py-3">
-                                <div class="text-xs font-semibold" style="color:var(--klinika-text)">Agus Setiawan</div>
-                                <div class="text-[11px] klinika-muted">RM-000129</div>
-                            </td>
-                            <td class="px-4 py-3 text-xs" style="color:var(--klinika-text)">
-                                KJ-20261006-024
-                            </td>
-                            <td class="px-4 py-3 text-xs" style="color:var(--klinika-text)">
-                                Menunggu awal
-                            </td>
-                            <td class="px-4 py-3 text-xs font-medium">
-                                <a href="#" class="inline-flex items-center gap-1 klinika-primary-text hover:underline">
-                                    Panggil & periksa <span aria-hidden="true">&rarr;</span>
-                                </a>
-                            </td>
-                        </tr>
-                        <tr class="hover:bg-gray-50 transition-colors">
-                            <td class="px-4 py-3 font-semibold text-xs" style="color:var(--klinika-text)">
-                                <span>A-025</span>
-                                <span class="klinika-muted font-normal ml-1">&bull; 09.23</span>
-                            </td>
-                            <td class="px-4 py-3">
-                                <div class="text-xs font-semibold" style="color:var(--klinika-text)">Wawan Kurniawan</div>
-                                <div class="text-[11px] klinika-muted">RM-000133</div>
-                            </td>
-                            <td class="px-4 py-3 text-xs" style="color:var(--klinika-text)">
-                                KJ-20261006-025
-                            </td>
-                            <td class="px-4 py-3 text-xs" style="color:var(--klinika-text)">
-                                Menunggu awal
-                            </td>
-                            <td class="px-4 py-3 text-xs font-medium">
-                                <a href="#" class="inline-flex items-center gap-1 klinika-primary-text hover:underline">
-                                    Panggil & periksa <span aria-hidden="true">&rarr;</span>
-                                </a>
-                            </td>
-                        </tr>
-                        <tr class="hover:bg-gray-50 transition-colors">
-                            <td class="px-4 py-3 font-semibold text-xs" style="color:var(--klinika-text)">
-                                <span>A-026</span>
-                                <span class="klinika-muted font-normal ml-1">&bull; 09.27</span>
-                            </td>
-                            <td class="px-4 py-3">
-                                <div class="text-xs font-semibold" style="color:var(--klinika-text)">Nur Aisyah</div>
-                                <div class="text-[11px] klinika-muted">RM-000134</div>
-                            </td>
-                            <td class="px-4 py-3 text-xs" style="color:var(--klinika-text)">
-                                KJ-20261006-026
-                            </td>
-                            <td class="px-4 py-3 text-xs" style="color:var(--klinika-text)">
-                                Menunggu awal
-                            </td>
-                            <td class="px-4 py-3 text-xs font-medium">
-                                <a href="#" class="inline-flex items-center gap-1 klinika-primary-text hover:underline">
-                                    Panggil & periksa <span aria-hidden="true">&rarr;</span>
-                                </a>
+                        <tr>
+                            <td colspan="5" class="px-4 py-8 text-center text-xs klinika-muted">
+                                Tidak ada pasien yang sedang menunggu pemeriksaan awal hari ini.
                             </td>
                         </tr>
                     @endforelse
@@ -210,15 +131,65 @@
             </table>
         </div>
 
-        <div class="px-4 py-3 border-t klinika-border flex items-center justify-between text-xs klinika-muted">
-            <span>Menampilkan 1–{{ $waitingQueues->count() > 0 ? $waitingQueues->count() : '4' }} dari {{ $waitingQueues->count() > 0 ? $waitingQueues->total() . ' data' : '4 data simulasi' }}</span>
-            <div class="flex items-center gap-3">
-                <span class="opacity-50 cursor-not-allowed">Sebelumnya</span>
-                <span class="font-semibold text-slate-800">1</span>
-                <span class="opacity-50 cursor-not-allowed">Berikutnya</span>
+        <div class="px-4 py-3 border-t klinika-border flex flex-col sm:flex-row items-center justify-between gap-2 text-xs klinika-muted">
+            <span>Menampilkan {{ $waitingQueues->firstItem() ?? 0 }}–{{ $waitingQueues->lastItem() ?? 0 }} dari {{ $waitingQueues->total() }} antrean menunggu</span>
+            <div>
+                {{ $waitingQueues->links() }}
             </div>
         </div>
     </div>
+
+    @if (isset($completedQueues) && $completedQueues->isNotEmpty())
+        <div class="klinika-card overflow-hidden">
+            <div class="px-5 py-4 border-b klinika-border flex items-center justify-between">
+                <h3 class="font-semibold text-sm" style="color:var(--klinika-text)">Pemeriksaan awal selesai hari ini</h3>
+                <span class="text-xs klinika-muted">{{ $completedQueues->count() }} terbaru</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr style="background:#F4F7F8">
+                            <th class="px-4 py-3 text-left text-xs font-semibold klinika-muted">Antrean / poli</th>
+                            <th class="px-4 py-3 text-left text-xs font-semibold klinika-muted">Pasien / RM</th>
+                            <th class="px-4 py-3 text-left text-xs font-semibold klinika-muted">Tanda vital</th>
+                            <th class="px-4 py-3 text-left text-xs font-semibold klinika-muted">Status</th>
+                            <th class="px-4 py-3 text-left text-xs font-semibold klinika-muted">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color:var(--klinika-border)">
+                        @foreach ($completedQueues as $cq)
+                            @php
+                                $vitals = $cq->visit->assessment_data['vital_signs'] ?? [];
+                            @endphp
+                            <tr class="hover:bg-gray-50 transition-colors">
+                                <td class="px-4 py-3 text-xs">
+                                    <div class="font-semibold" style="color:var(--klinika-text)">{{ $cq->queue_code }}</div>
+                                    <div class="text-[11px] klinika-muted">{{ $cq->poli?->name ?? '—' }}</div>
+                                </td>
+                                <td class="px-4 py-3">
+                                    <div class="text-xs font-semibold" style="color:var(--klinika-text)">{{ $cq->visit->patient->name }}</div>
+                                    <div class="text-[11px] klinika-muted">{{ $cq->visit->patient->medical_record_number }} &bull; {{ $cq->visit->visit_number }}</div>
+                                </td>
+                                <td class="px-4 py-3 text-xs klinika-muted">
+                                    TD {{ $vitals['sistolik'] ?? '-' }}/{{ $vitals['diastolik'] ?? '-' }} &bull; Suhu {{ $vitals['suhu'] ?? '-' }}&deg;C
+                                </td>
+                                <td class="px-4 py-3 text-xs">
+                                    <span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        Dikirim ke dokter
+                                    </span>
+                                </td>
+                                <td class="px-4 py-3 text-xs font-medium">
+                                    <a href="{{ route('perawat.examination', $cq) }}" class="klinika-primary-text hover:underline">
+                                        Lihat hasil &rarr;
+                                    </a>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
 
     {{-- Dua Kartu Bawah: Draf pemeriksaan & Penyerahan ke dokter --}}
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -231,22 +202,16 @@
                         {{ $draft->visit->patient->name }} &bull; {{ $draft->visit->patient->medical_record_number }} &bull; {{ $draft->visit->visit_number }}
                     </p>
                     <p class="text-xs klinika-muted mt-1">
-                        Vital tersimpan {{ $draft->updated_at ? $draft->updated_at->format('H.i') : '09.30' }} &bull; Belum dikirim ke dokter
+                        Vital tersimpan {{ $draft->updated_at ? $draft->updated_at->format('H.i') : '-' }} &bull; Belum dikirim ke dokter
                     </p>
                     <a href="{{ route('perawat.examination', $draft) }}" class="inline-block text-xs font-semibold klinika-primary-text hover:underline mt-2">
                         Lanjutkan draf &rarr;
                     </a>
                 @endforeach
             @else
-                <p class="text-xs font-medium mt-3" style="color:var(--klinika-text)">
-                    Fitri Handayani &bull; RM-000132 &bull; KJ-20261006-022
+                <p class="text-xs klinika-muted mt-3">
+                    Tidak ada draf pemeriksaan awal yang tertunda.
                 </p>
-                <p class="text-xs klinika-muted mt-1">
-                    Vital tersimpan 09.30 &bull; Belum dikirim ke dokter
-                </p>
-                <a href="#" class="inline-block text-xs font-semibold klinika-primary-text hover:underline mt-2">
-                    Lanjutkan draf &rarr;
-                </a>
             @endif
         </div>
 

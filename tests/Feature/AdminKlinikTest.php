@@ -53,8 +53,6 @@ class AdminKlinikTest extends TestCase
         $response->assertSee('Kunjungan tujuh hari terakhir');
         $response->assertSee('Perlu perhatian');
         $response->assertSee('Kesiapan layanan');
-        $response->assertSee('Poli Umum');
-        $response->assertSee('dr. Andi Prasetyo');
     }
 
     public function test_jadwal_dokter_page_renders_successfully(): void

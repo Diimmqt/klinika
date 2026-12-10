@@ -13,7 +13,7 @@
         <h2 class="text-xl font-bold" style="color:var(--klinika-text)">
             Selamat pagi, {{ explode(' ', auth()->user()?->name ?? 'Petugas')[0] }} 👋
         </h2>
-        <p class="text-sm klinika-muted mt-0.5">{{ \Carbon\Carbon::now()->translatedFormat('l, j F Y') }} &bull; Klinik Sehat Sentosa</p>
+        <p class="text-sm klinika-muted mt-0.5">{{ \Carbon\Carbon::now()->translatedFormat('l, j F Y') }} &bull; {{ $clinicLabel ?? auth()->user()?->clinicLabel() }}</p>
     </div>
     <a href="{{ route('patients.index') }}"
        class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-white klinika-primary transition-colors">
@@ -62,7 +62,7 @@
 <div class="klinika-card overflow-hidden">
     <div class="px-5 py-4 border-b klinika-border flex items-center justify-between">
         <h3 class="font-semibold text-sm" style="color:var(--klinika-text)">Kunjungan terbaru</h3>
-        <a href="#" class="text-xs font-medium klinika-primary-text hover:underline">Lihat semua</a>
+        <a href="{{ route('visits.index') }}" class="text-xs font-medium klinika-primary-text hover:underline">Lihat semua</a>
     </div>
     <div class="overflow-x-auto">
         <table class="w-full text-sm">
@@ -76,7 +76,7 @@
                 </tr>
             </thead>
             <tbody class="divide-y" style="border-color:var(--klinika-border)">
-                @foreach ($recentVisits as $v)
+                @forelse ($recentVisits as $v)
                 <tr class="hover:bg-gray-50 transition-colors">
                     <td class="px-4 py-3">
                         <div class="font-medium text-sm" style="color:var(--klinika-text)">{{ $v['patient'] }}</div>
@@ -90,10 +90,11 @@
                     <td class="px-4 py-3">
                         @php
                             $badge = match($v['status']) {
-                                'active' => ['bg:#dcfce7', 'text:#15803d', $v['tahap']],
-                                'wait'   => ['bg:#fef9c3', 'text:#854d0e', $v['tahap']],
-                                'pay'    => ['bg:#e0f2fe', 'text:#0369a1', $v['tahap']],
-                                default  => ['bg:#f3f4f6', 'text:#4b5563', $v['tahap']],
+                                'active' => ['#dcfce7', '#15803d', $v['tahap']],
+                                'wait'   => ['#fef9c3', '#854d0e', $v['tahap']],
+                                'pay'    => ['#e0f2fe', '#0369a1', $v['tahap']],
+                                'cancel' => ['#ffe4e6', '#be123c', $v['tahap']],
+                                default  => ['#f3f4f6', '#4b5563', $v['tahap']],
                             };
                         @endphp
                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium"
@@ -103,13 +104,19 @@
                     </td>
                     <td class="px-4 py-3">
                         @if ($v['status'] !== 'done')
-                            <a href="#" class="text-xs font-medium klinika-primary-text hover:underline">Buka kunjungan</a>
+                            <a href="{{ $v['url'] }}" class="text-xs font-medium klinika-primary-text hover:underline">Buka kunjungan</a>
                         @else
-                            <a href="#" class="text-xs klinika-muted hover:underline">Lihat status</a>
+                            <a href="{{ $v['url'] }}" class="text-xs klinika-muted hover:underline">Lihat status</a>
                         @endif
                     </td>
                 </tr>
-                @endforeach
+                @empty
+                <tr>
+                    <td colspan="5" class="px-4 py-8 text-center text-xs klinika-muted">
+                        Belum ada kunjungan tercatat di klinik ini.
+                    </td>
+                </tr>
+                @endforelse
             </tbody>
         </table>
     </div>
@@ -121,7 +128,7 @@
     <div class="klinika-card p-5">
         <h3 class="font-semibold text-sm mb-3" style="color:var(--klinika-text)">Jadwal hari ini</h3>
         <div class="space-y-2.5">
-            @foreach ($jadwal as $j)
+            @forelse ($jadwal as $j)
             <div class="flex items-start justify-between gap-2">
                 <div>
                     <p class="text-sm font-medium" style="color:var(--klinika-text)">{{ $j['poli'] }}</p>
@@ -130,7 +137,9 @@
                 <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-medium shrink-0"
                       style="background:#dcfce7;color:#15803d">{{ $j['status'] }}</span>
             </div>
-            @endforeach
+            @empty
+            <p class="text-xs klinika-muted">Belum ada poli aktif yang terjadwal di klinik ini.</p>
+            @endforelse
         </div>
     </div>
 
@@ -162,8 +171,8 @@
                     <p class="text-xs klinika-muted">Daftarkan kunjungan ulang</p>
                 </div>
             </a>
-            <a href="#"
-               class="flex items-center gap-3 p-3 rounded-lg border klinika-border hover:bg-gray-50 transition-colors group opacity-50 cursor-not-allowed">
+            <a href="{{ route('queues.index') }}"
+               class="flex items-center gap-3 p-3 rounded-lg border klinika-border hover:bg-gray-50 transition-colors group">
                 <div class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style="background:#fef9c3">
                     <svg class="w-4 h-4" style="color:#854d0e" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/>
@@ -171,12 +180,12 @@
                 </div>
                 <div>
                     <p class="text-sm font-medium" style="color:var(--klinika-text)">Kelola antrean</p>
-                    <p class="text-xs klinika-muted">Segera hadir</p>
+                    <p class="text-xs klinika-muted">Pantau antrean poli hari ini</p>
                 </div>
             </a>
         </div>
     </div>
 </div>
 
-<p class="text-center text-xs klinika-muted pt-2">Data simulasi &bull; Bukan data pasien nyata | Klinika RME &bull; Akses tercatat</p>
+<p class="text-center text-xs klinika-muted pt-2">Klinika RME &bull; Data aktual klinik aktif</p>
 @endsection

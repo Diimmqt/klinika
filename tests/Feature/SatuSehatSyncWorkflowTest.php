@@ -324,6 +324,11 @@ class SatuSehatSyncWorkflowTest extends TestCase
 
         $visitA = Visit::forClinic('KSS-01')->where('patient_id', $patientA->id)->firstOrFail();
 
+        // Panel /admin/satusehat tetap aman dibuka saat kunjungan belum punya satusehat_sync_logs sama sekali
+        $this->actingAs($this->adminA)->get(route('admin.satusehat.index'))
+            ->assertOk()
+            ->assertSee($visitA->visit_number);
+
         // Simulasikan gagal (503) lalu pulih saat retry
         Http::fake([
             '*/accesstoken*' => Http::sequence()

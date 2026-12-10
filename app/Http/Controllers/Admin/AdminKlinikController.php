@@ -3,10 +3,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Clinic;
 use App\Models\Poli;
+use App\Models\Practitioner;
+use App\Models\Queue;
 use App\Models\User;
+use App\Models\Visit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class AdminKlinikController extends Controller
@@ -18,58 +25,106 @@ class AdminKlinikController extends Controller
     {
         abort_unless(auth()->user()?->hasAnyRole(['admin_klinik', 'super_admin']), 403);
 
+        $today = Carbon::today();
+        $todayVisits = Visit::query()->whereDate('visit_date', $today);
+
+        $kunjunganHariIni = (clone $todayVisits)->where('status', '!=', 'cancelled')->count();
+        $selesaiKunjungan = (clone $todayVisits)->whereIn('status', ['completed', 'selesai'])->count();
+        $aktifKunjungan = (clone $todayVisits)->whereIn('status', ['registered', 'in_progress'])->count();
+        $clinicName = Clinic::findByCode(User::activeClinicCode())?->name ?? 'Klinik Sehat Sentosa';
+
+        $dokterBertugas = Practitioner::query()
+            ->where('is_active', true)
+            ->where('practitioner_type', 'dokter')
+            ->count();
+
+        $poliMelayani = Poli::query()->where('is_active', true)->count();
+        $penggunaKlinik = User::query()->where('klinik_id', User::activeClinicCode())->count();
+        $akunAktif = User::query()->where('klinik_id', User::activeClinicCode())->where('is_active', true)->count();
+
         $stats = [
-            'kunjungan_hari_ini' => 64,
-            'aktif_kunjungan'    => 18,
-            'selesai_kunjungan'  => 46,
-            'dokter_bertugas'    => 4,
-            'poli_melayani'      => 3,
-            'rata_tunggu'        => '18 menit',
-            'pengguna_klinik'    => 24,
-            'akun_aktif'         => 21,
+            'kunjungan_hari_ini' => $kunjunganHariIni,
+            'aktif_kunjungan'    => $aktifKunjungan,
+            'selesai_kunjungan'  => $selesaiKunjungan,
+            'dokter_bertugas'    => $dokterBertugas,
+            'poli_melayani'      => $poliMelayani,
+            'rata_tunggu'        => '—',
+            'pengguna_klinik'    => $penggunaKlinik,
+            'akun_aktif'         => $akunAktif,
         ];
 
-        // 7 days visit data for pure CSS/SVG chart
-        $chartData = [
-            ['label' => '30 Sep', 'count' => 42, 'height' => '62%'],
-            ['label' => '1 Okt',  'count' => 55, 'height' => '81%'],
-            ['label' => '2 Okt',  'count' => 48, 'height' => '70%'],
-            ['label' => '3 Okt',  'count' => 68, 'height' => '100%'],
-            ['label' => '4 Okt',  'count' => 54, 'height' => '79%'],
-            ['label' => '5 Okt',  'count' => 49, 'height' => '72%'],
-            ['label' => '6 Okt',  'count' => 64, 'height' => '94%', 'active' => true],
-        ];
+        // 7 days real visit data for pure CSS/SVG chart
+        $startDate = Carbon::today()->subDays(6);
+        $rawCounts = Visit::query()
+            ->whereDate('visit_date', '>=', $startDate)
+            ->whereDate('visit_date', '<=', $today)
+            ->selectRaw('DATE(visit_date) as day, COUNT(*) as total')
+            ->groupBy('day')
+            ->pluck('total', 'day');
 
-        $perhatian = [
-            'Jadwal Poli Gigi sore belum dikonfirmasi oleh drg. Nabila.',
-            '2 item obat di bawah stok minimum. Hubungi penanggung jawab farmasi.',
-        ];
+        $days = collect(range(0, 6))->map(function (int $offset) use ($startDate, $rawCounts, $today) {
+            $date = $startDate->copy()->addDays($offset);
+            $key = $date->format('Y-m-d');
 
-        $kesiapanLayanan = [
-            [
-                'poli'            => 'Poli Umum',
-                'dokter_bertugas' => 'dr. Andi Prasetyo',
-                'jam_praktik'     => '08.00–12.00',
-                'kunjungan'       => 32,
-                'status'          => 'Aktif',
-            ],
-            [
-                'poli'            => 'Poli Anak',
-                'dokter_bertugas' => 'dr. Laila Nuraini, Sp.A',
-                'jam_praktik'     => '08.00–13.00',
-                'kunjungan'       => 20,
-                'status'          => 'Aktif',
-            ],
-            [
-                'poli'            => 'Poli Gigi',
-                'dokter_bertugas' => 'drg. Nabila Sari',
-                'jam_praktik'     => '09.00–12.00',
-                'kunjungan'       => 12,
-                'status'          => 'Aktif',
-            ],
-        ];
+            return [
+                'label' => $date->translatedFormat('j M'),
+                'count' => (int) ($rawCounts[$key] ?? 0),
+                'active' => $date->isSameDay($today),
+            ];
+        });
 
-        return view('admin.operasional', compact('stats', 'chartData', 'perhatian', 'kesiapanLayanan'));
+        $maxCount = max(1, (int) $days->max('count'));
+        $chartData = $days->map(function (array $d) use ($maxCount) {
+            $pct = $d['count'] > 0 ? max(8, (int) round(($d['count'] / $maxCount) * 100)) : 4;
+
+            return [
+                'label' => $d['label'],
+                'count' => $d['count'],
+                'height' => "{$pct}%",
+                'active' => $d['active'],
+            ];
+        })->all();
+
+        $perhatian = [];
+        if (Schema::hasTable('medicines')) {
+            $lowStockCount = DB::table('medicines')
+                ->where('klinik_id', User::activeClinicCode())
+                ->whereColumn('stock', '<=', 'min_stock')
+                ->count();
+            if ($lowStockCount > 0) {
+                $perhatian[] = "{$lowStockCount} item obat berada di bawah atau sama dengan stok minimum.";
+            }
+        }
+        $unmappedPoli = Poli::query()->where('is_active', true)->whereNull('satusehat_location_id')->count();
+        if ($unmappedPoli > 0) {
+            $perhatian[] = "{$unmappedPoli} poli aktif belum memiliki Location ID SATUSEHAT.";
+        }
+
+        $polis = Poli::query()
+            ->where('is_active', true)
+            ->with(['practitioners' => fn ($q) => $q->where('practitioners.is_active', true)->where('practitioner_type', 'dokter')])
+            ->orderBy('name')
+            ->get();
+
+        $todayPoliCounts = Visit::query()
+            ->whereDate('visit_date', $today)
+            ->selectRaw('poli_id, COUNT(*) as total')
+            ->groupBy('poli_id')
+            ->pluck('total', 'poli_id');
+
+        $kesiapanLayanan = $polis->map(function (Poli $poli) use ($todayPoliCounts) {
+            $doctorNames = $poli->practitioners->pluck('name')->implode(', ');
+
+            return [
+                'poli'            => $poli->name,
+                'dokter_bertugas' => $doctorNames !== '' ? $doctorNames : 'Belum ada dokter',
+                'jam_praktik'     => '08.00–16.00',
+                'kunjungan'       => (int) ($todayPoliCounts[$poli->id] ?? 0),
+                'status'          => $poli->is_active ? 'Aktif' : 'Nonaktif',
+            ];
+        })->all();
+
+        return view('admin.operasional', compact('stats', 'chartData', 'perhatian', 'kesiapanLayanan', 'clinicName'));
     }
 
     /**

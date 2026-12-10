@@ -33,19 +33,19 @@
         {{-- Card 1: Menunggu Dokter --}}
         <div class="klinika-card p-4">
             <p class="text-xs klinika-muted font-medium">Menunggu dokter</p>
-            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $menungguCount > 0 || $selesaiCount > 0 || $sedangDiperiksaCount > 0 ? $menungguCount : 5 }}</p>
+            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $menungguCount }}</p>
             <p class="text-xs klinika-muted mt-1">Siap untuk dipanggil &amp; diperiksa</p>
         </div>
 
         {{-- Card 2: Sedang Diperiksa --}}
         <div class="klinika-card p-4">
             <p class="text-xs klinika-muted font-medium">Sedang diperiksa</p>
-            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $sedangDiperiksaCount > 0 ? $sedangDiperiksaCount : 1 }}</p>
+            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $sedangDiperiksaCount }}</p>
             <p class="text-xs klinika-muted mt-1 truncate">
                 @if ($activePatient)
                     {{ $activePatient->queue_code }} &bull; {{ $activePatient->visit->patient->name }}
                 @else
-                    B-011 &bull; Dewi Kartika
+                    Belum ada pasien aktif
                 @endif
             </p>
         </div>
@@ -53,14 +53,14 @@
         {{-- Card 3: Selesai Hari Ini --}}
         <div class="klinika-card p-4">
             <p class="text-xs klinika-muted font-medium">Selesai hari ini</p>
-            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $selesaiCount > 0 ? $selesaiCount : 12 }}</p>
+            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $selesaiCount }}</p>
             <p class="text-xs klinika-muted mt-1">Pemeriksaan medis tuntas</p>
         </div>
 
         {{-- Card 4: Total Antrean Poli --}}
         <div class="klinika-card p-4">
             <p class="text-xs klinika-muted font-medium">Total antrean poli</p>
-            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $totalCount > 0 ? $totalCount : 18 }}</p>
+            <p class="text-3xl font-bold mt-1" style="color:var(--klinika-text)">{{ $totalCount }}</p>
             <p class="text-xs klinika-muted mt-1">Registrasi per {{ \Carbon\Carbon::parse($date)->translatedFormat('d M Y') }}</p>
         </div>
     </div>
@@ -143,13 +143,19 @@
                                 @endif
                             </td>
                             <td class="py-3.5 px-5">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium {{ 
-                                    $queue->status === 'menunggu' ? 'bg-amber-50 text-amber-800 border border-amber-200' :
-                                    ($queue->status === 'dipanggil' ? 'bg-blue-50 text-blue-800 border border-blue-200' :
-                                    ($queue->status === 'sedang_dilayani' ? 'bg-purple-50 text-purple-800 border border-purple-200' :
-                                    'bg-teal-50 text-teal-800 border border-teal-200')) }}">
-                                    {{ $queue->status_label }}
-                                </span>
+                                @if ($queue->status === 'selesai' && $hasNurseCheck)
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+                                        Siap diperiksa dokter
+                                    </span>
+                                @else
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium {{ 
+                                        $queue->status === 'menunggu' ? 'bg-amber-50 text-amber-800 border border-amber-200' :
+                                        ($queue->status === 'dipanggil' ? 'bg-blue-50 text-blue-800 border border-blue-200' :
+                                        ($queue->status === 'sedang_dilayani' ? 'bg-purple-50 text-purple-800 border border-purple-200' :
+                                        'bg-teal-50 text-teal-800 border border-teal-200')) }}">
+                                        {{ $queue->status_label }}
+                                    </span>
+                                @endif
                             </td>
                             <td class="py-3.5 px-5 text-right">
                                 <a href="{{ route('dokter.examination', $queue) }}"
@@ -169,15 +175,71 @@
             </table>
         </div>
 
-        <div class="px-5 py-3 klinika-border border-t flex items-center justify-between text-xs klinika-muted">
-            <span>Menampilkan 1–{{ $waitingQueues->count() > 0 ? $waitingQueues->count() : '4' }} dari {{ $waitingQueues->count() > 0 ? $waitingQueues->total() . ' data' : '4 data simulasi' }}</span>
-            <div class="flex items-center gap-3">
-                <span class="opacity-50 cursor-not-allowed">Sebelumnya</span>
-                <span class="font-semibold text-slate-800">1</span>
-                <span class="opacity-50 cursor-not-allowed">Berikutnya</span>
+        <div class="px-5 py-3 klinika-border border-t flex flex-col sm:flex-row items-center justify-between gap-2 text-xs klinika-muted">
+            <span>Menampilkan {{ $waitingQueues->firstItem() ?? 0 }}–{{ $waitingQueues->lastItem() ?? 0 }} dari {{ $waitingQueues->total() }} antrean menunggu</span>
+            <div>
+                {{ $waitingQueues->links() }}
             </div>
         </div>
     </div>
+
+    @if (isset($completedDoctorQueues) && $completedDoctorQueues->isNotEmpty())
+        <div class="klinika-card overflow-hidden">
+            <div class="p-5 klinika-border border-b flex items-center justify-between">
+                <div>
+                    <h3 class="font-semibold text-sm" style="color:var(--klinika-text)">Pemeriksaan medis selesai hari ini</h3>
+                    <p class="text-xs klinika-muted mt-0.5">Kunjungan yang telah diselesaikan dokter</p>
+                </div>
+                <span class="text-xs klinika-muted">{{ $completedDoctorQueues->count() }} selesai</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs" style="color:var(--klinika-muted)">
+                    <thead class="text-[11px] font-semibold uppercase tracking-wide klinika-border border-b" style="background:var(--klinika-bg)">
+                        <tr>
+                            <th class="py-3 px-5">Antrean</th>
+                            <th class="py-3 px-5">Pasien / RM</th>
+                            <th class="py-3 px-5">Diagnosis utama</th>
+                            <th class="py-3 px-5">Resep</th>
+                            <th class="py-3 px-5 text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y klinika-border">
+                        @foreach ($completedDoctorQueues as $doneQueue)
+                            @php
+                                $primaryDiag = $doneQueue->visit->diagnoses[0] ?? null;
+                                $rxCount = count($doneQueue->visit->prescriptions);
+                            @endphp
+                            <tr class="hover:bg-slate-50/50 transition-colors">
+                                <td class="py-3.5 px-5">
+                                    <span class="font-bold font-mono klinika-primary-text">{{ $doneQueue->queue_code }}</span>
+                                    <span class="block text-[11px] klinika-muted">{{ $doneQueue->poli?->name ?? '—' }}</span>
+                                </td>
+                                <td class="py-3.5 px-5">
+                                    <span class="font-semibold block" style="color:var(--klinika-text)">{{ $doneQueue->visit->patient->name }}</span>
+                                    <span class="text-[11px] font-mono">{{ $doneQueue->visit->patient->medical_record_number }} &bull; {{ $doneQueue->visit->visit_number }}</span>
+                                </td>
+                                <td class="py-3.5 px-5">
+                                    @if ($primaryDiag)
+                                        <span class="font-mono font-semibold text-teal-800">{{ $primaryDiag['code'] ?? '' }}</span>
+                                        <span>{{ \Illuminate\Support\Str::limit($primaryDiag['name'] ?? '', 40) }}</span>
+                                    @else
+                                        <span>—</span>
+                                    @endif
+                                </td>
+                                <td class="py-3.5 px-5">
+                                    {{ $rxCount > 0 ? $rxCount . ' item obat' : 'Tanpa resep' }}
+                                </td>
+                                <td class="py-3.5 px-5 text-right space-x-2">
+                                    <a href="{{ route('dokter.rme', $doneQueue->visit->patient) }}" class="text-xs font-medium hover:underline" style="color:var(--klinika-text)">RME</a>
+                                    <a href="{{ route('dokter.examination', $doneQueue) }}" class="text-xs font-semibold klinika-primary-text hover:underline">Lihat medis &rarr;</a>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    @endif
 
 </div>
 @endsection

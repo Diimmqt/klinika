@@ -85,7 +85,7 @@
             <a href="{{ route('admin.operasional') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('admin.operasional') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('admin.operasional'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Dashboard</span>
             </a>
@@ -93,7 +93,7 @@
             <a href="{{ route('patients.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('patients.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('patients.*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Data pasien</span>
             </a>
@@ -101,7 +101,7 @@
             <a href="{{ route('visits.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('visits.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('visits.*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Kunjungan</span>
             </a>
@@ -109,7 +109,7 @@
             <a href="{{ route('queues.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('queues.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('queues.*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Antrean</span>
             </a>
@@ -117,7 +117,7 @@
             <a href="{{ route('admin.master.poli') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('admin.master.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('admin.master.*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Master data</span>
             </a>
@@ -125,7 +125,7 @@
             <a href="{{ route('polis.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('polis.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('polis.*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Data poli</span>
             </a>
@@ -133,7 +133,7 @@
             <a href="{{ route('practitioners.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('practitioners.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('practitioners.*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Tenaga kesehatan</span>
             </a>
@@ -141,7 +141,7 @@
             <a href="{{ route('manajemen.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('manajemen.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('manajemen.*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Laporan</span>
             </a>
@@ -149,7 +149,7 @@
             <a href="{{ route('admin.users.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('admin.users.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('admin.users.*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Pengguna klinik</span>
             </a>
@@ -157,7 +157,7 @@
             <a href="{{ route('admin.satusehat.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('admin.satusehat.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('admin.satusehat.*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Integrasi SATUSEHAT</span>
             </a>
@@ -325,7 +325,7 @@
                 <span>Invoice</span>
             </a>
 
-            <a href="{{ route('kasir.payment', 'INV-20261006-023') }}"
+            <a href="{{ route('kasir.invoices', ['status' => 'Belum dibayar']) }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('kasir.payment') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"/>
@@ -346,28 +346,28 @@
             <a href="{{ route('apoteker.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('apoteker.index') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('apoteker.index'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Dashboard</span>
             </a>
             <a href="{{ route('apoteker.resep.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('apoteker.resep*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('apoteker.resep*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Daftar resep</span>
             </a>
             <a href="{{ route('apoteker.obat.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('apoteker.obat*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('apoteker.obat*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Data obat</span>
             </a>
             <a href="{{ route('apoteker.stok.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('apoteker.stok*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('apoteker.stok*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Stok obat</span>
             </a>
@@ -377,7 +377,7 @@
             <a href="{{ route('polis.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('polis.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('polis.*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Data poli</span>
             </a>
@@ -385,7 +385,7 @@
             <a href="{{ route('practitioners.index') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('practitioners.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('practitioners.*'))
-                    <span class="text-sm font-bold leading-none">›</span>
+                    <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Tenaga kesehatan</span>
             </a>
@@ -436,6 +436,17 @@
 
         <div class="p-4 border-t klinika-border space-y-3" style="background-color:#F4F7F8">
             <div class="text-xs klinika-muted font-medium">AKSES: {{ auth()->user()?->hasRole('admin_klinik') ? 'Admin Klinik' : (auth()->user()?->hasRole('super_admin') ? 'Super Admin' : (auth()->user()?->hasRole('apoteker') ? 'Apoteker' : (auth()->user()?->getRoleNames()->first() ?? 'Pengguna'))) }}</div>
+            @auth
+            <a href="{{ route('account.settings') }}"
+               class="flex items-center gap-2 px-2.5 py-2 rounded-md border text-xs font-semibold transition-colors {{ request()->routeIs('account.*') ? 'klinika-nav-active border-transparent' : 'bg-white klinika-border hover:bg-slate-50' }}"
+               @unless(request()->routeIs('account.*')) style="color:var(--klinika-text)" @endunless>
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                </svg>
+                <span>Pengaturan akun</span>
+            </a>
+            @endauth
             <a href="#" class="block text-xs klinika-muted hover:opacity-80">Bantuan & panduan</a>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf

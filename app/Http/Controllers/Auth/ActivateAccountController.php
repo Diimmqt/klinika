@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Models\Practitioner;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,6 +25,9 @@ class ActivateAccountController extends Controller
                 'activated_at' => $user->activated_at ?? now(),
             ]);
         }
+
+        $user->load('roles');
+        Practitioner::syncFromUser($user);
 
         if (Auth::check()) {
             Auth::logout();

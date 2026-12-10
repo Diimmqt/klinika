@@ -46,16 +46,16 @@
                 <div class="space-y-1 text-xs">
                     <p class="font-bold text-sm" style="color:var(--klinika-text)">{{ $data['patient']->name }}</p>
                     <p class="klinika-muted">{{ $data['patient']->medical_record_number }}</p>
-                    <p class="klinika-muted">NIK {{ $data['patient']->nik ?? '3273015405880002' }}</p>
+                    <p class="klinika-muted">NIK {{ $data['patient']->nik ?: '—' }}</p>
                     <p class="klinika-muted">
                         {{ $data['patient']->gender_label }} &bull; {{ $data['patient']->birth_date?->translatedFormat('j F Y') }} ({{ $data['patient']->age }} tahun)
                     </p>
-                    <p class="klinika-muted">Telepon {{ $data['patient']->phone ?? '0812-7000-0128' }}</p>
+                    <p class="klinika-muted">Telepon {{ $data['patient']->phone ?: '—' }}</p>
                 </div>
             </div>
 
             <p class="text-[11px] klinika-muted pt-3 border-t klinika-border leading-relaxed">
-                Pasien lama &bull; Riwayat terakhir 12 September 2026. Tidak ada encounter aktif sebelum pendaftaran ini.
+                {{ $data['history_note'] }}
             </p>
         </div>
 
@@ -65,12 +65,12 @@
                 <h3 class="font-semibold text-sm mb-3" style="color:var(--klinika-text)">Rencana pelayanan</h3>
                 <div class="space-y-1.5 text-xs">
                     <p><span class="klinika-muted">Tanggal:</span> <span class="font-medium" style="color:var(--klinika-text)">{{ \Carbon\Carbon::parse($data['visit_date'])->translatedFormat('j F Y') }}</span></p>
-                    <p><span class="klinika-muted">Poli:</span> <span class="font-medium" style="color:var(--klinika-text)">{{ $data['poli_name'] }} &bull; Ruang 01</span></p>
+                    <p><span class="klinika-muted">Poli:</span> <span class="font-medium" style="color:var(--klinika-text)">{{ $data['poli_name'] }}@if(!empty($data['poli_code'])) ({{ $data['poli_code'] }})@endif</span></p>
                     <p><span class="klinika-muted">Dokter:</span> <span class="font-medium" style="color:var(--klinika-text)">{{ $data['doctor_name'] }}</span></p>
-                    <p><span class="klinika-muted">Jadwal:</span> <span class="font-medium" style="color:var(--klinika-text)">08.00–12.00</span></p>
+                    <p><span class="klinika-muted">Jadwal:</span> <span class="font-medium" style="color:var(--klinika-text)">{{ $data['doctor_schedule'] }}</span></p>
                     <p><span class="klinika-muted">Jenis:</span> <span class="font-medium" style="color:var(--klinika-text)">{{ $data['visit_type'] }}</span></p>
                     <p><span class="klinika-muted">Penjamin:</span> <span class="font-medium" style="color:var(--klinika-text)">{{ $data['insurance'] }}</span></p>
-                    <p><span class="klinika-muted">Keluhan:</span> <span class="font-medium" style="color:var(--klinika-text)">{{ $data['complaint'] }}</span></p>
+                    <p><span class="klinika-muted">Keluhan:</span> <span class="font-medium" style="color:var(--klinika-text)">{{ $data['complaint'] !== '' ? $data['complaint'] : '—' }}</span></p>
                 </div>
             </div>
 
@@ -98,6 +98,7 @@
 
         <input type="hidden" name="patient_id" value="{{ $data['patient']->id }}">
         <input type="hidden" name="poli_id" value="{{ $data['poli_id'] }}">
+        <input type="hidden" name="practitioner_id" value="{{ $data['practitioner_id'] ?? '' }}">
         <input type="hidden" name="visit_date" value="{{ $data['visit_date'] }}">
         <input type="hidden" name="complaint" value="{{ $data['complaint'] }}">
         <input type="hidden" name="redirect_to" value="index">

@@ -109,5 +109,82 @@ class Practitioner extends Model
             ]);
         }
     }
+
+    /**
+     * Sinkronkan akun User dengan role tenaga medis (dokter/perawat/apoteker) ke tabel practitioners.
+     */
+    public static function syncFromUser(User $user): ?self
+    {
+        $user->loadMissing('roles');
+        $roleNames = $user->roles->pluck('name');
+        $profession = collect(array_keys(self::PROFESSIONS))
+            ->first(fn (string $role) => $roleNames->contains($role));
+
+        $existing = static::withoutClinicScope()
+            ->where('user_id', $user->id)
+            ->first();
+
+        if ($profession === null) {
+            if ($existing) {
+                $existing->update(['is_active' => false]);
+            }
+
+            return null;
+        }
+
+        $klinikId = $user->clinicCode();
+
+        if (! $existing) {
+            $existing = static::withoutClinicScope()
+                ->where('klinik_id', $klinikId)
+                ->whereNull('user_id')
+                ->where('practitioner_type', $profession)
+                ->where('name', $user->name)
+                ->first();
+        }
+
+        $payload = [
+            'klinik_id' => $klinikId,
+            'user_id' => $user->id,
+            'name' => $user->name,
+            'practitioner_type' => $profession,
+            'is_active' => (bool) $user->is_active,
+        ];
+
+        if ($existing) {
+            $existing->update($payload);
+
+            return $existing;
+        }
+
+        return static::withoutClinicScope()->create($payload);
+    }
+
+    /**
+     * Pastikan akun tenaga medis yang sudah ada di klinik memiliki baris practitioner terhubung.
+     */
+    public static function syncMissingUsersForClinic(string $klinikId): void
+    {
+        $users = User::query()
+            ->where('klinik_id', $klinikId)
+            ->whereHas('roles', fn ($q) => $q->whereIn('name', array_keys(self::PROFESSIONS)))
+            ->with('roles')
+            ->get();
+
+        if ($users->isEmpty()) {
+            return;
+        }
+
+        $linkedUserIds = static::withoutClinicScope()
+            ->whereNotNull('user_id')
+            ->pluck('user_id')
+            ->all();
+
+        foreach ($users as $user) {
+            if (! in_array($user->id, $linkedUserIds, true)) {
+                self::syncFromUser($user);
+            }
+        }
+    }
 }
 

@@ -2,59 +2,55 @@
 
 namespace App\Services;
 
+use App\Models\Invoice;
+use App\Models\Medicine;
+use App\Models\MedicineBatch;
+use App\Models\MedicineMovement;
+use App\Models\Payment;
+use App\Models\Poli;
+use App\Models\Practitioner;
+use App\Models\Queue;
+use App\Models\User;
+use App\Models\Visit;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
 /**
- * Penyedia data laporan dan statistik sementara (dummy) untuk Role Manajemen.
- *
- * Seluruh data dipisahkan dari controller dan view agar mudah diganti
- * dengan query database asli (Eloquent/DB) ketika modul operasional terkait selesai.
+ * Penyedia data laporan dan statistik untuk Role Manajemen
+ * berbasis query database aktual per klinik aktif.
  */
 class ManajemenReportService
 {
-    /**
-     * Daftar periode pelaporan yang didukung.
-     *
-     * @return array<string, array{label: string, subtitle: string, multiplier: float}>
-     */
     public function getPeriods(): array
     {
         return [
             'hari_ini' => [
                 'label' => 'Hari Ini',
                 'subtitle' => 'Data operasional harian berjalan',
-                'multiplier' => 0.16,
             ],
             '7_hari' => [
                 'label' => '7 Hari Terakhir',
                 'subtitle' => 'Akumulasi kinerja sepekan terakhir',
-                'multiplier' => 1.0,
             ],
             '30_hari' => [
                 'label' => '30 Hari Terakhir',
                 'subtitle' => 'Akumulasi kinerja bulanan berjalan',
-                'multiplier' => 4.1,
             ],
         ];
     }
 
-    /**
-     * Daftar poli resmi klinik untuk konsistensi filter dan agregasi.
-     *
-     * @return array<int, string>
-     */
     public function getPoliList(): array
     {
-        return [
-            'Poli Umum',
-            'Poli Gigi',
-            'Poli KIA & Anak',
-        ];
+        $names = Poli::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->pluck('name')
+            ->all();
+
+        return $names !== [] ? $names : ['Poli Umum'];
     }
 
-    /**
-     * 1. Ringkasan & Laporan Klinik (/manajemen).
-     *
-     * @return array<string, mixed>
-     */
     public function getClinicOverview(string $period = '7_hari'): array
     {
         $period = $this->normalizePeriod($period);
@@ -65,443 +61,728 @@ class ManajemenReportService
 
         $totalVisits = $visits['kpis']['total_kunjungan'];
         $totalRevenue = $transactions['kpis']['total_pendapatan'];
-        $totalPrescriptions = (int) round(142 * $this->getPeriodMultiplier($period));
+        $totalPrescriptions = $pharmacy['kpis']['total_resep'];
         $avgSla = $operations['kpis']['rata_rata_tunggu_menit'];
+
+        $alerts = [];
+        if ($pharmacy['kpis']['stok_menipis'] > 0) {
+            $alerts[] = [
+                'severity' => 'warning',
+                'title' => $pharmacy['kpis']['stok_menipis'] . ' item obat berada di bawah batas stok minimum',
+                'detail' => 'Periksa daftar stok obat di modul Farmasi untuk pengadaan ulang.',
+                'route' => 'manajemen.pharmacy',
+            ];
+        }
+        if ($transactions['kpis']['belum_lunas'] > 0) {
+            $alerts[] = [
+                'severity' => 'info',
+                'title' => $transactions['kpis']['belum_lunas'] . ' tagihan belum lunas',
+                'detail' => 'Tinjau daftar transaksi yang masih menunggu penyelesaian pembayaran.',
+                'route' => 'manajemen.transactions',
+            ];
+        }
+
+        $recentReports = [
+            [
+                'kode' => 'LAP-KNJ',
+                'nama' => 'Statistik Kunjungan Pasien',
+                'kategori' => 'Pelayanan',
+                'ringkasan' => number_format($totalVisits, 0, ',', '.') . ' kunjungan pada periode terpilih',
+                'status' => 'Tersedia',
+                'route' => 'manajemen.visits',
+            ],
+            [
+                'kode' => 'LAP-TRX',
+                'nama' => 'Laporan Transaksi & Keuangan',
+                'kategori' => 'Keuangan',
+                'ringkasan' => $this->formatRupiah($totalRevenue) . ' pendapatan terverifikasi',
+                'status' => $transactions['kpis']['belum_lunas'] > 0 ? 'Perlu Atensi' : 'Tersedia',
+                'route' => 'manajemen.transactions',
+            ],
+            [
+                'kode' => 'LAP-FRM',
+                'nama' => 'Laporan Farmasi & Stok Obat',
+                'kategori' => 'Farmasi',
+                'ringkasan' => $pharmacy['kpis']['item_obat_aktif'] . ' obat aktif • ' . $pharmacy['kpis']['stok_menipis'] . ' stok menipis',
+                'status' => $pharmacy['kpis']['stok_menipis'] > 0 ? 'Perlu Atensi' : 'Tersedia',
+                'route' => 'manajemen.pharmacy',
+            ],
+            [
+                'kode' => 'LAP-OPR',
+                'nama' => 'Pemantauan Operasional Klinik',
+                'kategori' => 'Operasional',
+                'ringkasan' => $operations['kpis']['poli_aktif'] . ' poli aktif • ' . $operations['kpis']['antrean_menunggu'] . ' antrean menunggu',
+                'status' => 'Tersedia',
+                'route' => 'manajemen.operations',
+            ],
+        ];
 
         return [
             'period' => $period,
             'period_meta' => $this->getPeriods()[$period],
             'kpis' => [
                 'total_kunjungan' => $totalVisits,
-                'kunjungan_delta' => '+8,4% vs periode sebelumnya',
+                'kunjungan_delta' => 'Data aktual database',
                 'total_pendapatan' => $totalRevenue,
-                'pendapatan_delta' => '+6,2% vs periode sebelumnya',
+                'pendapatan_delta' => 'Data aktual database',
                 'total_resep' => $totalPrescriptions,
-                'tingkat_tebus_persen' => 94.3,
+                'tingkat_tebus_persen' => $pharmacy['kpis']['tingkat_tebus_persen'],
                 'rata_tunggu_menit' => $avgSla,
-                'okupansi_poli_persen' => 82,
+                'okupansi_poli_persen' => $operations['kpis']['okupansi_poli_persen'],
             ],
-            'alerts' => [
-                [
-                    'severity' => 'warning',
-                    'title' => $pharmacy['kpis']['stok_menipis'] . ' item obat berada di bawah batas stok minimum',
-                    'detail' => 'Amoxicillin 500mg, Paracetamol Syrup 60ml, dan Amlodipine 5mg perlu pengadaan ulang.',
-                    'route' => 'manajemen.pharmacy',
-                ],
-                [
-                    'severity' => 'info',
-                    'title' => $operations['kpis']['antrean_menunggu'] . ' pasien sedang menunggu di antrean poli saat ini',
-                    'detail' => 'Kepadatan tertinggi berada di Poli Umum dengan waktu tunggu rata-rata ' . $avgSla . ' menit.',
-                    'route' => 'manajemen.operations',
-                ],
-            ],
-            'poli_summary' => $this->buildPoliSummaryRows($visits['by_poli'], $transactions['by_poli']),
+            'alerts' => $alerts,
+            'daily_trend' => $visits['daily_trend'],
             'weekly_highlights' => $visits['daily_trend'],
-            'recent_reports' => [
-                [
-                    'kode' => 'LAP-OPS-01',
-                    'nama' => 'Laporan Kinerja Kunjungan Poli',
-                    'kategori' => 'Pelayanan',
-                    'ringkasan' => number_format($totalVisits, 0, ',', '.') . ' kunjungan tercatat (' . $visits['kpis']['tingkat_selesai_persen'] . '% selesai)',
-                    'status' => 'Tersedia',
-                    'route' => 'manajemen.visits',
-                ],
-                [
-                    'kode' => 'LAP-KEU-02',
-                    'nama' => 'Laporan Pendapatan & Metode Bayar',
-                    'kategori' => 'Keuangan',
-                    'ringkasan' => $this->formatRupiah($totalRevenue) . ' dari ' . number_format($transactions['kpis']['jumlah_transaksi'], 0, ',', '.') . ' transaksi',
-                    'status' => 'Tersedia',
-                    'route' => 'manajemen.transactions',
-                ],
-                [
-                    'kode' => 'LAP-FAR-03',
-                    'nama' => 'Laporan Pemakaian & Stok Farmasi',
-                    'kategori' => 'Farmasi',
-                    'ringkasan' => number_format($totalPrescriptions, 0, ',', '.') . ' resep diproses, ' . $pharmacy['kpis']['stok_menipis'] . ' stok menipis',
-                    'status' => 'Perlu Atensi',
-                    'route' => 'manajemen.pharmacy',
-                ],
-                [
-                    'kode' => 'LAP-ANT-04',
-                    'nama' => 'Pantauan Antrean & Kesiapan Poli',
-                    'kategori' => 'Operasional',
-                    'ringkasan' => $operations['kpis']['poli_aktif'] . ' poli aktif • ' . $operations['kpis']['tenaga_bertugas'] . ' tenaga kesehatan bertugas',
-                    'status' => 'Aktif',
-                    'route' => 'manajemen.operations',
-                ],
-            ],
+            'poli_breakdown' => $visits['poli_breakdown'],
+            'poli_summary' => $visits['poli_breakdown'],
+            'payment_breakdown' => $transactions['method_breakdown'],
+            'recent_reports' => $recentReports,
         ];
     }
 
-    /**
-     * 2. Statistik Kunjungan Pasien (/manajemen/kunjungan).
-     *
-     * @return array<string, mixed>
-     */
     public function getVisitStatistics(string $period = '7_hari', string $poli = 'semua'): array
     {
         $period = $this->normalizePeriod($period);
-        $multiplier = $this->getPeriodMultiplier($period);
+        $poliList = $this->getPoliList();
+        $poli = in_array($poli, $poliList, true) ? $poli : 'semua';
 
-        $baseByPoli = [
-            'Poli Umum' => ['kunjungan' => 98, 'baru' => 24, 'lama' => 74, 'selesai' => 93, 'avg_durasi' => 14],
-            'Poli Gigi' => ['kunjungan' => 42, 'baru' => 11, 'lama' => 31, 'selesai' => 40, 'avg_durasi' => 24],
-            'Poli KIA & Anak' => ['kunjungan' => 46, 'baru' => 13, 'lama' => 33, 'selesai' => 44, 'avg_durasi' => 18],
-        ];
+        if (Schema::hasTable('invoices')) {
+            Invoice::syncCompletedVisitsForClinic(User::activeClinicCode());
+        }
 
-        $byPoli = [];
-        foreach ($baseByPoli as $namaPoli => $row) {
-            if ($poli !== 'semua' && $poli !== '' && $namaPoli !== $poli) {
-                continue;
+        [$startDate, $endDate] = $this->dateRangeForPeriod($period);
+
+        $baseQuery = Visit::query()
+            ->whereDate('visit_date', '>=', $startDate)
+            ->whereDate('visit_date', '<=', $endDate);
+
+        if ($poli !== 'semua') {
+            $poliId = Poli::query()->where('name', $poli)->value('id');
+            $baseQuery->where('poli_id', $poliId ?? 0);
+        }
+
+        $periodVisits = (clone $baseQuery)
+            ->with(['patient', 'poli', 'practitioner', 'queue', 'invoice'])
+            ->get();
+
+        $totalKunjungan = $periodVisits->count();
+        $selesai = $periodVisits->whereIn('status', ['completed', 'selesai'])->count();
+        $dalamLayanan = max(0, $totalKunjungan - $selesai);
+        $batal = $periodVisits->whereIn('status', ['cancelled', 'batal'])->count();
+
+        $patientIds = $periodVisits->pluck('patient_id')->unique()->filter()->values();
+        $firstVisitIdByPatient = [];
+        if ($patientIds->isNotEmpty()) {
+            $firstVisitIdByPatient = Visit::query()
+                ->whereIn('patient_id', $patientIds)
+                ->selectRaw('patient_id, MIN(id) as first_id')
+                ->groupBy('patient_id')
+                ->pluck('first_id', 'patient_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        }
+
+        $isNewVisit = fn (Visit $v): bool => ($firstVisitIdByPatient[$v->patient_id] ?? 0) === (int) $v->id;
+        $pasienBaru = $periodVisits->filter($isNewVisit)->count();
+        $pasienLama = max(0, $totalKunjungan - $pasienBaru);
+
+        $daysCount = $period === 'hari_ini' ? 1 : ($period === '30_hari' ? 30 : 7);
+        $rataHarian = round($totalKunjungan / max(1, $daysCount), 1);
+
+        $trendStart = $period === '30_hari' ? $endDate->copy()->subDays(6) : $startDate->copy();
+        $rawDaily = (clone $baseQuery)
+            ->whereDate('visit_date', '>=', $trendStart)
+            ->selectRaw('DATE(visit_date) as day, COUNT(*) as total')
+            ->groupBy('day')
+            ->pluck('total', 'day');
+
+        $trendDays = [];
+        $cursor = $trendStart->copy();
+        while ($cursor->lte($endDate)) {
+            $key = $cursor->format('Y-m-d');
+            $trendDays[] = [
+                'label' => $cursor->translatedFormat('j M'),
+                'value' => (int) ($rawDaily[$key] ?? 0),
+            ];
+            $cursor->addDay();
+        }
+
+        $maxTrend = max(1, (int) collect($trendDays)->max('value'));
+        $dailyTrend = array_map(function (array $row) use ($maxTrend) {
+            $pct = $row['value'] > 0 ? max(8, (int) round(($row['value'] / $maxTrend) * 100)) : 4;
+
+            return [
+                'label' => $row['label'],
+                'hari' => $row['label'],
+                'value' => $row['value'],
+                'count' => $row['value'],
+                'total' => $row['value'],
+                'height_pct' => $pct,
+            ];
+        }, $trendDays);
+
+        $polis = Poli::query()->where('is_active', true)->orderBy('name')->get();
+        $allRangeVisits = Visit::query()
+            ->with(['queue', 'invoice'])
+            ->whereDate('visit_date', '>=', $startDate)
+            ->whereDate('visit_date', '<=', $endDate)
+            ->get();
+
+        $totalAllPolis = max(1, $allRangeVisits->count());
+        $poliBreakdown = $polis->map(function (Poli $p) use ($allRangeVisits, $totalAllPolis, $isNewVisit) {
+            $pVisits = $allRangeVisits->where('poli_id', $p->id);
+            $count = $pVisits->count();
+            $doneCount = $pVisits->whereIn('status', ['completed', 'selesai'])->count();
+            $newCount = $pVisits->filter($isNewVisit)->count();
+            $oldCount = max(0, $count - $newCount);
+
+            $durations = $pVisits->map(function (Visit $v) {
+                $q = $v->queue;
+                if ($q && $q->started_at && $q->finished_at) {
+                    return max(1, (int) $q->started_at->diffInMinutes($q->finished_at));
+                }
+
+                return null;
+            })->filter();
+
+            $avgDuration = $durations->isNotEmpty() ? (int) round($durations->avg()) : 0;
+            $revenue = (int) $pVisits->sum(fn (Visit $v) => ($v->invoice && $v->invoice->status === 'paid') ? $v->invoice->total_amount : 0);
+            $sharePct = (int) round(($count / $totalAllPolis) * 100);
+
+            return [
+                'name' => $p->name,
+                'poli' => $p->name,
+                'count' => $count,
+                'kunjungan' => $count,
+                'selesai' => $doneCount,
+                'pasien_baru' => $newCount,
+                'pasien_lama' => $oldCount,
+                'avg_durasi_menit' => $avgDuration,
+                'pendapatan' => $revenue,
+                'share_pct' => $sharePct,
+                'persentase' => $sharePct,
+                'persentase_kunjungan' => $sharePct,
+            ];
+        })->all();
+
+        $demographics = [];
+        if ($totalKunjungan > 0) {
+            $buckets = [
+                '< 18 Tahun' => 0,
+                '18–35 Tahun' => 0,
+                '36–55 Tahun' => 0,
+                '> 55 Tahun' => 0,
+            ];
+            foreach ($periodVisits as $v) {
+                $age = $v->patient?->age;
+                if ($age === null) {
+                    continue;
+                }
+                if ($age < 18) {
+                    $buckets['< 18 Tahun']++;
+                } elseif ($age <= 35) {
+                    $buckets['18–35 Tahun']++;
+                } elseif ($age <= 55) {
+                    $buckets['36–55 Tahun']++;
+                } else {
+                    $buckets['> 55 Tahun']++;
+                }
             }
-            $kunjungan = max(1, (int) round($row['kunjungan'] * $multiplier));
-            $baru = max(0, (int) round($row['baru'] * $multiplier));
-            $lama = max(0, $kunjungan - $baru);
-            $selesai = min($kunjungan, max(1, (int) round($row['selesai'] * $multiplier)));
-            $byPoli[] = [
-                'poli' => $namaPoli,
-                'kunjungan' => $kunjungan,
-                'pasien_baru' => $baru,
-                'pasien_lama' => $lama,
-                'selesai' => $selesai,
-                'avg_durasi_menit' => $row['avg_durasi'],
-            ];
+            $demographics = collect($buckets)->map(fn (int $cnt, string $label) => [
+                'kelompok' => $label,
+                'jumlah' => $cnt,
+                'persen' => (int) round(($cnt / max(1, $totalKunjungan)) * 100),
+            ])->values()->all();
         }
 
-        $totalKunjungan = array_sum(array_column($byPoli, 'kunjungan'));
-        $totalBaru = array_sum(array_column($byPoli, 'pasien_baru'));
-        $totalLama = array_sum(array_column($byPoli, 'pasien_lama'));
-        $totalSelesai = array_sum(array_column($byPoli, 'selesai'));
-
-        foreach ($byPoli as &$item) {
-            $item['persentase'] = $totalKunjungan > 0
-                ? round(($item['kunjungan'] / $totalKunjungan) * 100, 1)
-                : 0;
-        }
-        unset($item);
-
-        $daysCount = match ($period) {
-            'hari_ini' => 1,
-            '30_hari' => 30,
-            default => 7,
-        };
-
-        $dailyBase = [
-            ['hari' => 'Sen', 'umum' => 16, 'gigi' => 7, 'kia' => 8],
-            ['hari' => 'Sel', 'umum' => 14, 'gigi' => 6, 'kia' => 7],
-            ['hari' => 'Rab', 'umum' => 15, 'gigi' => 7, 'kia' => 6],
-            ['hari' => 'Kam', 'umum' => 13, 'gigi' => 5, 'kia' => 7],
-            ['hari' => 'Jum', 'umum' => 17, 'gigi' => 7, 'kia' => 8],
-            ['hari' => 'Sab', 'umum' => 15, 'gigi' => 6, 'kia' => 6],
-            ['hari' => 'Min', 'umum' => 8, 'gigi' => 4, 'kia' => 4],
-        ];
-
-        $dailyTrend = [];
-        foreach ($dailyBase as $d) {
-            $umum = ($poli === 'semua' || $poli === '' || $poli === 'Poli Umum') ? (int) round($d['umum'] * max(0.35, $multiplier)) : 0;
-            $gigi = ($poli === 'semua' || $poli === '' || $poli === 'Poli Gigi') ? (int) round($d['gigi'] * max(0.35, $multiplier)) : 0;
-            $kia = ($poli === 'semua' || $poli === '' || $poli === 'Poli KIA & Anak') ? (int) round($d['kia'] * max(0.35, $multiplier)) : 0;
-            $dailyTrend[] = [
-                'hari' => $d['hari'],
-                'umum' => $umum,
-                'gigi' => $gigi,
-                'kia' => $kia,
-                'total' => $umum + $gigi + $kia,
-            ];
-        }
-
-        $demographics = [
-            ['kelompok' => 'Anak (0-12 thn)', 'jumlah' => max(1, (int) round($totalKunjungan * 0.22)), 'persen' => 22],
-            ['kelompok' => 'Remaja & Dewasa Muda (13-30 thn)', 'jumlah' => max(1, (int) round($totalKunjungan * 0.28)), 'persen' => 28],
-            ['kelompok' => 'Dewasa Produktif (31-55 thn)', 'jumlah' => max(1, (int) round($totalKunjungan * 0.34)), 'persen' => 34],
-            ['kelompok' => 'Lansia (>55 thn)', 'jumlah' => max(1, $totalKunjungan - (int) round($totalKunjungan * 0.84)), 'persen' => 16],
-        ];
+        $recentVisits = $periodVisits
+            ->sortByDesc('id')
+            ->take(10)
+            ->map(fn (Visit $v) => [
+                'visit_number' => $v->visit_number,
+                'patient_name' => $v->patient?->name ?? '—',
+                'poli' => $v->poli?->name ?? '—',
+                'doctor' => $v->practitioner?->name ?? '—',
+                'date' => $v->visit_date?->translatedFormat('j M Y') ?? '—',
+                'status' => ucfirst((string) $v->status),
+            ])
+            ->values()
+            ->all();
 
         return [
             'period' => $period,
             'period_meta' => $this->getPeriods()[$period],
-            'selected_poli' => $poli ?: 'semua',
+            'poli' => $poli,
+            'selected_poli' => $poli,
+            'poli_list' => $poliList,
             'kpis' => [
                 'total_kunjungan' => $totalKunjungan,
-                'pasien_baru' => $totalBaru,
-                'pasien_lama' => $totalLama,
-                'rata_harian' => round($totalKunjungan / $daysCount, 1),
-                'tingkat_selesai_persen' => $totalKunjungan > 0 ? round(($totalSelesai / $totalKunjungan) * 100, 1) : 0,
+                'pasien_baru' => $pasienBaru,
+                'pasien_lama' => $pasienLama,
+                'selesai' => $selesai,
+                'tingkat_selesai_persen' => $totalKunjungan > 0 ? round(($selesai / $totalKunjungan) * 100, 1) : 0.0,
+                'dalam_layanan' => $dalamLayanan,
+                'batal' => $batal,
+                'rata_harian' => $rataHarian,
             ],
-            'by_poli' => $byPoli,
             'daily_trend' => $dailyTrend,
+            'poli_breakdown' => $poliBreakdown,
+            'by_poli' => $poliBreakdown,
             'demographics' => $demographics,
+            'recent_visits' => $recentVisits,
         ];
     }
 
-    /**
-     * 3. Laporan Transaksi (/manajemen/transaksi).
-     *
-     * @return array<string, mixed>
-     */
     public function getTransactionReport(
         string $period = '7_hari',
-        string $paymentMethod = 'semua',
+        string $method = 'semua',
         string $status = 'semua'
     ): array {
         $period = $this->normalizePeriod($period);
-        $multiplier = $this->getPeriodMultiplier($period);
+        [$startDate, $endDate] = $this->dateRangeForPeriod($period);
+        $clinicCode = User::activeClinicCode();
 
-        $baseTransactions = [
-            ['kode' => 'TRX-20261112-001', 'tanggal' => '12 Nov 2026 • 08:42', 'pasien' => 'Budi Santoso', 'poli' => 'Poli Umum', 'layanan' => 'Konsultasi + Obat', 'metode' => 'QRIS', 'nominal' => 145000, 'status' => 'Lunas'],
-            ['kode' => 'TRX-20261112-002', 'tanggal' => '12 Nov 2026 • 09:15', 'pasien' => 'Siti Aminah', 'poli' => 'Poli Gigi', 'layanan' => 'Scaling + Konsultasi', 'metode' => 'Transfer/Debit', 'nominal' => 320000, 'status' => 'Lunas'],
-            ['kode' => 'TRX-20261112-003', 'tanggal' => '12 Nov 2026 • 09:48', 'pasien' => 'Ahmad Fauzi', 'poli' => 'Poli KIA & Anak', 'layanan' => 'Imunisasi + Vitamin', 'metode' => 'Tunai', 'nominal' => 210000, 'status' => 'Lunas'],
-            ['kode' => 'TRX-20261112-004', 'tanggal' => '12 Nov 2026 • 10:12', 'pasien' => 'Rina Marlina', 'poli' => 'Poli Umum', 'layanan' => 'Pemeriksaan Umum', 'metode' => 'BPJS', 'nominal' => 95000, 'status' => 'Terverifikasi'],
-            ['kode' => 'TRX-20261112-005', 'tanggal' => '12 Nov 2026 • 10:40', 'pasien' => 'Dedi Kurniawan', 'poli' => 'Poli Gigi', 'layanan' => 'Tambal Gigi Komposit', 'metode' => 'QRIS', 'nominal' => 385000, 'status' => 'Lunas'],
-            ['kode' => 'TRX-20261112-006', 'tanggal' => '12 Nov 2026 • 11:05', 'pasien' => 'Nadia Putri', 'poli' => 'Poli KIA & Anak', 'layanan' => 'Kontrol Kehamilan + USG', 'metode' => 'Transfer/Debit', 'nominal' => 275000, 'status' => 'Menunggu'],
-            ['kode' => 'TRX-20261112-007', 'tanggal' => '12 Nov 2026 • 11:30', 'pasien' => 'Hendra Wijaya', 'poli' => 'Poli Umum', 'layanan' => 'Cek Lab Sederhana + Obat', 'metode' => 'Tunai', 'nominal' => 185000, 'status' => 'Lunas'],
-            ['kode' => 'TRX-20261112-008', 'tanggal' => '12 Nov 2026 • 12:04', 'pasien' => 'Lestari Dewi', 'poli' => 'Poli Umum', 'layanan' => 'Konsultasi + Nebulizer', 'metode' => 'BPJS', 'nominal' => 130000, 'status' => 'Terverifikasi'],
-        ];
-
-        $filteredLog = array_values(array_filter($baseTransactions, static function (array $row) use ($paymentMethod, $status) {
-            if ($paymentMethod !== 'semua' && $paymentMethod !== '' && $row['metode'] !== $paymentMethod) {
-                return false;
-            }
-            if ($status !== 'semua' && $status !== '' && $row['status'] !== $status) {
-                return false;
-            }
-
-            return true;
-        }));
-
-        $methodTotalsBase = [
-            'QRIS' => ['nominal' => 12650000, 'jumlah' => 64],
-            'Tunai' => ['nominal' => 9420000, 'jumlah' => 58],
-            'Transfer/Debit' => ['nominal' => 8150000, 'jumlah' => 32],
-            'BPJS' => ['nominal' => 4580000, 'jumlah' => 32],
-        ];
-
-        $byMethod = [];
-        foreach ($methodTotalsBase as $metode => $data) {
-            if ($paymentMethod !== 'semua' && $paymentMethod !== '' && $metode !== $paymentMethod) {
-                continue;
-            }
-            $byMethod[] = [
-                'metode' => $metode,
-                'nominal' => (int) round($data['nominal'] * $multiplier),
-                'jumlah' => max(1, (int) round($data['jumlah'] * $multiplier)),
-            ];
+        if (Schema::hasTable('invoices')) {
+            Invoice::syncCompletedVisitsForClinic($clinicCode);
         }
 
-        $totalNominalAll = array_sum(array_column($byMethod, 'nominal'));
-        $totalTrxCount = array_sum(array_column($byMethod, 'jumlah'));
+        $totalPendapatan = 0;
+        $totalTransaksi = 0;
+        $lunasCount = 0;
+        $belumLunasCount = 0;
+        $methodBreakdown = [];
+        $byCategory = [];
+        $recentTransactions = [];
 
-        foreach ($byMethod as &$m) {
-            $m['persentase'] = $totalNominalAll > 0 ? round(($m['nominal'] / $totalNominalAll) * 100, 1) : 0;
+        $normalizedStatus = match (strtolower($status)) {
+            'lunas', 'terverifikasi', 'paid' => 'paid',
+            'menunggu', 'belum dibayar', 'unpaid' => 'unpaid',
+            default => '',
+        };
+        $normalizedMethod = match (strtolower($method)) {
+            'transfer/debit', 'transfer' => 'Transfer',
+            'tunai' => 'Tunai',
+            'qris' => 'QRIS',
+            default => $method !== 'semua' ? $method : '',
+        };
+
+        if (Schema::hasTable('invoices')) {
+            $invoices = Invoice::query()
+                ->with(['visit.patient', 'visit.poli', 'latestPayment'])
+                ->whereDate('created_at', '>=', $startDate)
+                ->whereDate('created_at', '<=', $endDate)
+                ->when($normalizedStatus !== '', fn ($q) => $q->where('status', $normalizedStatus))
+                ->when($normalizedMethod !== '', fn ($q) => $q->whereHas('latestPayment', fn ($pq) => $pq->where('payment_method', $normalizedMethod)))
+                ->latest('id')
+                ->get();
+
+            $totalTransaksi = $invoices->count();
+            $paidInvoices = $invoices->where('status', 'paid');
+            $lunasCount = $paidInvoices->count();
+            $belumLunasCount = max(0, $totalTransaksi - $lunasCount);
+            $totalPendapatan = (int) $paidInvoices->sum('total_amount');
+
+            if (Schema::hasTable('payments')) {
+                $rawMethods = Payment::query()
+                    ->whereDate('created_at', '>=', $startDate)
+                    ->whereDate('created_at', '<=', $endDate)
+                    ->when($normalizedMethod !== '', fn ($q) => $q->where('payment_method', $normalizedMethod))
+                    ->selectRaw('payment_method, COUNT(*) as count, SUM(amount) as total')
+                    ->groupBy('payment_method')
+                    ->get();
+
+                $sumMethods = max(1, (int) $rawMethods->sum('total'));
+                $methodBreakdown = $rawMethods->map(function ($m) use ($sumMethods) {
+                    $total = (int) $m->total;
+                    $pct = (int) round(($total / $sumMethods) * 100);
+                    $name = (string) ($m->payment_method ?? 'Tunai');
+
+                    return [
+                        'metode' => $name,
+                        'method' => strtoupper($name),
+                        'jumlah' => (int) $m->count,
+                        'count' => (int) $m->count,
+                        'nominal' => $total,
+                        'total' => $total,
+                        'persentase' => $pct,
+                        'share_pct' => $pct,
+                    ];
+                })->all();
+            }
+
+            if ($totalPendapatan > 0) {
+                $servicesTotal = (int) $paidInvoices->sum('services_amount');
+                $medicinesTotal = (int) $paidInvoices->sum('medicines_amount');
+                $byCategory = [
+                    [
+                        'kategori' => 'Layanan & Tindakan',
+                        'nominal' => $servicesTotal,
+                        'persen' => (int) round(($servicesTotal / $totalPendapatan) * 100),
+                    ],
+                    [
+                        'kategori' => 'Farmasi & Obat',
+                        'nominal' => $medicinesTotal,
+                        'persen' => (int) round(($medicinesTotal / $totalPendapatan) * 100),
+                    ],
+                ];
+            }
+
+            $recentTransactions = $invoices->take(15)->map(function (Invoice $inv) {
+                $isPaid = $inv->status === 'paid';
+                $itemNames = collect($inv->items ?? [])->pluck('name')->filter()->take(2)->implode(', ');
+
+                return [
+                    'kode' => $inv->invoice_number,
+                    'invoice_number' => $inv->invoice_number,
+                    'tanggal' => $inv->created_at?->translatedFormat('j M Y') ?? '—',
+                    'date' => $inv->created_at?->translatedFormat('j M Y') ?? '—',
+                    'pasien' => $inv->visit?->patient?->name ?? '—',
+                    'poli' => $inv->visit?->poli?->name ?? '—',
+                    'layanan' => $itemNames !== '' ? $itemNames : ($inv->visit?->visit_number ?? 'Pelayanan Klinik'),
+                    'metode' => $inv->latestPayment?->payment_method ?? '—',
+                    'nominal' => (int) $inv->total_amount,
+                    'amount' => (int) $inv->total_amount,
+                    'status' => $isPaid ? 'Lunas' : 'Menunggu',
+                ];
+            })->all();
         }
-        unset($m);
 
-        $byCategory = [
-            ['kategori' => 'Konsultasi Dokter', 'nominal' => (int) round($totalNominalAll * 0.34), 'persen' => 34],
-            ['kategori' => 'Tindakan Medis & Gigi', 'nominal' => (int) round($totalNominalAll * 0.39), 'persen' => 39],
-            ['kategori' => 'Resep & Farmasi', 'nominal' => (int) round($totalNominalAll * 0.27), 'persen' => 27],
-        ];
-
-        $byPoli = [
-            'Poli Umum' => (int) round(15400000 * $multiplier),
-            'Poli Gigi' => (int) round(11250000 * $multiplier),
-            'Poli KIA & Anak' => (int) round(8150000 * $multiplier),
-        ];
-
-        $lunasCount = max(1, (int) round($totalTrxCount * 0.92));
-        $pendingCount = max(0, $totalTrxCount - $lunasCount);
+        $rataPerTransaksi = $lunasCount > 0 ? (int) round($totalPendapatan / $lunasCount) : 0;
 
         return [
             'period' => $period,
             'period_meta' => $this->getPeriods()[$period],
-            'selected_method' => $paymentMethod ?: 'semua',
-            'selected_status' => $status ?: 'semua',
+            'method' => $method,
+            'selected_method' => $method,
+            'status' => $status,
+            'selected_status' => $status,
             'kpis' => [
-                'total_pendapatan' => $totalNominalAll,
-                'jumlah_transaksi' => $totalTrxCount,
-                'rata_transaksi' => $totalTrxCount > 0 ? (int) round($totalNominalAll / $totalTrxCount) : 0,
+                'total_pendapatan' => $totalPendapatan,
+                'total_transaksi' => $totalTransaksi,
+                'jumlah_transaksi' => $totalTransaksi,
+                'lunas' => $lunasCount,
+                'lunas_count' => $lunasCount,
                 'transaksi_lunas' => $lunasCount,
-                'transaksi_tertunda' => $pendingCount,
+                'belum_lunas' => $belumLunasCount,
+                'belum_lunas_count' => $belumLunasCount,
+                'transaksi_tertunda' => $belumLunasCount,
+                'piutang_pending' => $belumLunasCount,
+                'rata_per_transaksi' => $rataPerTransaksi,
+                'rata_transaksi' => $rataPerTransaksi,
             ],
-            'by_method' => $byMethod,
+            'method_breakdown' => $methodBreakdown,
+            'by_method' => $methodBreakdown,
             'by_category' => $byCategory,
-            'by_poli' => $byPoli,
-            'transactions' => $filteredLog,
+            'recent_transactions' => $recentTransactions,
+            'transactions' => $recentTransactions,
         ];
     }
 
-    /**
-     * 4. Laporan Farmasi (/manajemen/farmasi).
-     *
-     * @return array<string, mixed>
-     */
     public function getPharmacyReport(
         string $category = 'semua',
         string $stockStatus = 'semua',
         string $search = ''
     ): array {
-        $items = [
-            ['kode' => 'OBT-001', 'nama' => 'Paracetamol 500mg Tablet', 'kategori' => 'Analgesik', 'stok' => 1450, 'min_stok' => 500, 'keluar_7h' => 420, 'kadaluarsa' => 'Agu 2027', 'status' => 'Aman'],
-            ['kode' => 'OBT-002', 'nama' => 'Amoxicillin 500mg Kapsul', 'kategori' => 'Antibiotik', 'stok' => 140, 'min_stok' => 200, 'keluar_7h' => 215, 'kadaluarsa' => 'Jun 2027', 'status' => 'Menipis'],
-            ['kode' => 'OBT-003', 'nama' => 'Paracetamol Syrup 60ml', 'kategori' => 'Analgesik', 'stok' => 28, 'min_stok' => 40, 'keluar_7h' => 52, 'kadaluarsa' => 'Des 2026', 'status' => 'Menipis'],
-            ['kode' => 'OBT-004', 'nama' => 'Cetirizine 10mg Tablet', 'kategori' => 'Antihistamin', 'stok' => 680, 'min_stok' => 250, 'keluar_7h' => 164, 'kadaluarsa' => 'Nov 2027', 'status' => 'Aman'],
-            ['kode' => 'OBT-005', 'nama' => 'Omeprazole 20mg Kapsul', 'kategori' => 'Gastrointestinal', 'stok' => 520, 'min_stok' => 200, 'keluar_7h' => 148, 'kadaluarsa' => 'Sep 2027', 'status' => 'Aman'],
-            ['kode' => 'OBT-006', 'nama' => 'Amlodipine 5mg Tablet', 'kategori' => 'Kardiovaskular', 'stok' => 95, 'min_stok' => 150, 'keluar_7h' => 132, 'kadaluarsa' => 'Mar 2027', 'status' => 'Menipis'],
-            ['kode' => 'OBT-007', 'nama' => 'OBH Combi Syrup 100ml', 'kategori' => 'Respirasi', 'stok' => 76, 'min_stok' => 50, 'keluar_7h' => 64, 'kadaluarsa' => 'Jan 2027', 'status' => 'Dekat ED'],
-            ['kode' => 'OBT-008', 'nama' => 'Metformin 500mg Tablet', 'kategori' => 'Metabolik', 'stok' => 430, 'min_stok' => 180, 'keluar_7h' => 118, 'kadaluarsa' => 'Okt 2027', 'status' => 'Aman'],
-            ['kode' => 'OBT-009', 'nama' => 'Asam Mefenamat 500mg', 'kategori' => 'Analgesik', 'stok' => 390, 'min_stok' => 180, 'keluar_7h' => 136, 'kadaluarsa' => 'Mei 2027', 'status' => 'Aman'],
-            ['kode' => 'OBT-010', 'nama' => 'Vitamin B Complex Tablet', 'kategori' => 'Suplemen', 'stok' => 890, 'min_stok' => 300, 'keluar_7h' => 190, 'kadaluarsa' => 'Feb 2027', 'status' => 'Dekat ED'],
-        ];
+        $totalObat = 0;
+        $stokAman = 0;
+        $stokMenipis = 0;
+        $stokHabis = 0;
+        $mendekatiEd = 0;
+        $totalResep = 0;
+        $resepSelesai = 0;
+        $categories = [];
+        $items = [];
+        $topPrescribed = [];
 
-        $lowStockCount = count(array_filter($items, static fn (array $i) => $i['status'] === 'Menipis'));
-        $nearExpiryCount = count(array_filter($items, static fn (array $i) => $i['status'] === 'Dekat ED'));
+        if (Schema::hasTable('medicines')) {
+            $meds = Medicine::query()
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get();
 
-        $filteredItems = array_values(array_filter($items, static function (array $item) use ($category, $stockStatus, $search) {
-            if ($category !== 'semua' && $category !== '' && $item['kategori'] !== $category) {
-                return false;
-            }
-            if ($stockStatus !== 'semua' && $stockStatus !== '' && $item['status'] !== $stockStatus) {
-                return false;
-            }
-            if ($search !== '') {
-                $needle = mb_strtolower(trim($search));
-                $haystack = mb_strtolower($item['kode'] . ' ' . $item['nama'] . ' ' . $item['kategori']);
-                if (! str_contains($haystack, $needle)) {
+            $categories = $meds->pluck('category')->filter()->unique()->values()->all();
+            $totalObat = $meds->count();
+
+            $nearestExpiryByMed = Schema::hasTable('medicine_batches')
+                ? MedicineBatch::query()
+                    ->where('quantity', '>', 0)
+                    ->whereNotNull('expiry_date')
+                    ->selectRaw('medicine_id, MIN(expiry_date) as min_exp')
+                    ->groupBy('medicine_id')
+                    ->pluck('min_exp', 'medicine_id')
+                : collect();
+
+            $out7dByMed = Schema::hasTable('medicine_movements')
+                ? MedicineMovement::query()
+                    ->whereDate('created_at', '>=', Carbon::today()->subDays(6))
+                    ->selectRaw('medicine_id, SUM(qty_out) as total_out')
+                    ->groupBy('medicine_id')
+                    ->pluck('total_out', 'medicine_id')
+                : collect();
+
+            $mapped = $meds->map(function (Medicine $med) use ($nearestExpiryByMed, $out7dByMed, &$stokAman, &$stokMenipis, &$stokHabis, &$mendekatiEd) {
+                $stock = (int) $med->stock;
+                $minStock = (int) $med->min_stock;
+                $expRaw = $nearestExpiryByMed[$med->id] ?? null;
+                $expDate = $expRaw ? Carbon::parse($expRaw) : null;
+                $nearExpiry = $expDate && $expDate->lte(Carbon::today()->addDays(120));
+
+                if ($nearExpiry) {
+                    $mendekatiEd++;
+                }
+
+                if ($stock <= 0) {
+                    $stokHabis++;
+                    $stokMenipis++;
+                    $statusLabel = 'Menipis';
+                } elseif ($stock <= $minStock) {
+                    $stokMenipis++;
+                    $statusLabel = 'Menipis';
+                } elseif ($nearExpiry) {
+                    $statusLabel = 'Dekat ED';
+                } else {
+                    $stokAman++;
+                    $statusLabel = 'Aman';
+                }
+
+                return [
+                    'kode' => $med->code,
+                    'nama' => $med->full_name,
+                    'name' => $med->full_name,
+                    'kategori' => $med->category ?: 'Umum',
+                    'category' => $med->category ?: 'Umum',
+                    'stok' => $stock,
+                    'stock' => $stock,
+                    'min_stok' => $minStock,
+                    'min_stock' => $minStock,
+                    'unit' => $med->unit ?: 'unit',
+                    'keluar_7h' => (int) ($out7dByMed[$med->id] ?? 0),
+                    'kadaluarsa' => $expDate ? $expDate->translatedFormat('j M Y') : '—',
+                    'status' => $statusLabel,
+                ];
+            });
+
+            $items = $mapped->filter(function (array $item) use ($category, $stockStatus, $search) {
+                if ($category !== 'semua' && $item['kategori'] !== $category) {
                     return false;
                 }
+                if ($stockStatus !== 'semua' && $item['status'] !== $stockStatus) {
+                    return false;
+                }
+                if ($search !== '') {
+                    $q = strtolower(trim($search));
+
+                    return str_contains(strtolower($item['kode'] . ' ' . $item['nama']), $q);
+                }
+
+                return true;
+            })->values()->all();
+        }
+
+        $rxVisits = Visit::query()
+            ->where('status', '!=', 'cancelled')
+            ->get()
+            ->filter(fn (Visit $v) => ! empty($v->doctor_examination) && empty($v->doctor_examination['is_draft']) && ! empty($v->prescriptions));
+
+        $totalResep = $rxVisits->count();
+        $resepSelesai = $rxVisits->filter(fn (Visit $v) => ! is_null($v->medication_dispensed_at))->count();
+
+        $rxCounts = [];
+        $cutoff = Carbon::today()->subDays(6);
+        foreach ($rxVisits as $v) {
+            if ($v->visit_date && $v->visit_date->lt($cutoff)) {
+                continue;
             }
+            foreach ($v->prescriptions as $rx) {
+                $name = trim((string) ($rx['medicine_name'] ?? ''));
+                if ($name !== '') {
+                    $rxCounts[$name] = ($rxCounts[$name] ?? 0) + max(1, (int) ($rx['quantity'] ?? 1));
+                }
+            }
+        }
+        arsort($rxCounts);
+        $topPrescribed = collect($rxCounts)->take(5)->map(fn (int $qty, string $name) => [
+            'nama' => $name,
+            'keluar_7h' => $qty,
+        ])->values()->all();
 
-            return true;
-        }));
-
-        $topPrescribed = $items;
-        usort($topPrescribed, static fn (array $a, array $b) => $b['keluar_7h'] <=> $a['keluar_7h']);
-        $topPrescribed = array_slice($topPrescribed, 0, 5);
-
-        $categories = array_values(array_unique(array_column($items, 'kategori')));
-        sort($categories);
+        $tingkatTebus = $totalResep > 0 ? round(($resepSelesai / $totalResep) * 100, 1) : 0.0;
 
         return [
-            'selected_category' => $category ?: 'semua',
-            'selected_status' => $stockStatus ?: 'semua',
+            'stock_status' => $stockStatus,
+            'selected_status' => $stockStatus,
+            'category' => $category,
+            'selected_category' => $category,
             'search' => $search,
-            'categories' => $categories,
             'kpis' => [
-                'total_resep_mingguan' => 142,
-                'resep_terlayani_persen' => 94.3,
-                'item_obat_aktif' => 86,
-                'stok_menipis' => $lowStockCount,
-                'mendekati_ed' => $nearExpiryCount,
+                'total_obat' => $totalObat,
+                'item_obat_aktif' => $totalObat,
+                'stok_aman' => $stokAman,
+                'stok_menipis' => $stokMenipis,
+                'stok_habis' => $stokHabis,
+                'mendekati_ed' => $mendekatiEd,
+                'nilai_inventori' => 0,
+                'total_resep' => $totalResep,
+                'total_resep_mingguan' => $totalResep,
+                'resep_selesai' => $resepSelesai,
+                'tingkat_tebus_persen' => $tingkatTebus,
+                'tingkat_pemenuhan_persen' => $tingkatTebus,
+                'resep_terlayani_persen' => $tingkatTebus,
             ],
+            'categories' => $categories,
+            'prescriptions_summary' => [],
             'top_prescribed' => $topPrescribed,
-            'items' => $filteredItems,
+            'items' => $items,
+            'medicines' => $items,
         ];
     }
 
-    /**
-     * 5. Pemantauan Operasional Klinik (/manajemen/operasional).
-     *
-     * @return array<string, mixed>
-     */
     public function getOperationalMonitoring(string $poli = 'semua', string $status = 'semua'): array
     {
-        $poliStatus = [
-            [
-                'poli' => 'Poli Umum',
-                'ruang' => 'Ruang 01 & 02',
-                'dokter' => 'dr. Andi Pratama',
-                'perawat' => 'Ns. Rina Susanti',
-                'status_poli' => 'Beroperasi',
-                'antrean_menunggu' => 6,
-                'sedang_diperiksa' => 2,
-                'selesai_hari_ini' => 19,
-                'rata_tunggu_menit' => 14,
-                'kapasitas_persen' => 85,
-            ],
-            [
-                'poli' => 'Poli Gigi',
-                'ruang' => 'Ruang 03',
-                'dokter' => 'drg. Maya Sari',
-                'perawat' => 'Perawat Diah',
-                'status_poli' => 'Beroperasi',
-                'antrean_menunggu' => 3,
-                'sedang_diperiksa' => 1,
-                'selesai_hari_ini' => 9,
-                'rata_tunggu_menit' => 18,
-                'kapasitas_persen' => 78,
-            ],
-            [
-                'poli' => 'Poli KIA & Anak',
-                'ruang' => 'Ruang 04',
-                'dokter' => 'dr. Putri Rahmawati',
-                'perawat' => 'Bidan Ratna',
-                'status_poli' => 'Beroperasi',
-                'antrean_menunggu' => 4,
-                'sedang_diperiksa' => 1,
-                'selesai_hari_ini' => 11,
-                'rata_tunggu_menit' => 12,
-                'kapasitas_persen' => 82,
-            ],
-        ];
+        Practitioner::syncMissingUsersForClinic(User::activeClinicCode());
 
-        $staffSchedules = [
-            ['nama' => 'dr. Andi Pratama', 'peran' => 'Dokter Umum', 'poli' => 'Poli Umum', 'shift' => 'Pagi (08:00 - 14:00)', 'status' => 'Bertugas'],
-            ['nama' => 'drg. Maya Sari', 'peran' => 'Dokter Gigi', 'poli' => 'Poli Gigi', 'shift' => 'Pagi (08:00 - 14:00)', 'status' => 'Bertugas'],
-            ['nama' => 'dr. Putri Rahmawati', 'peran' => 'Dokter KIA & Anak', 'poli' => 'Poli KIA & Anak', 'shift' => 'Pagi (08:00 - 15:00)', 'status' => 'Bertugas'],
-            ['nama' => 'Ns. Rina Susanti', 'peran' => 'Perawat Pemeriksaan Awal', 'poli' => 'Poli Umum', 'shift' => 'Pagi (07:30 - 14:30)', 'status' => 'Bertugas'],
-            ['nama' => 'Bidan Ratna', 'peran' => 'Perawat / Bidan KIA', 'poli' => 'Poli KIA & Anak', 'shift' => 'Pagi (08:00 - 14:00)', 'status' => 'Bertugas'],
-            ['nama' => 'Apt. Farhan Akbar', 'peran' => 'Apoteker Penanggung Jawab', 'poli' => 'Farmasi', 'shift' => 'Pagi (08:00 - 16:00)', 'status' => 'Bertugas'],
-            ['nama' => 'dr. Hendra Kusuma', 'peran' => 'Dokter Umum', 'poli' => 'Poli Umum', 'shift' => 'Sore (14:00 - 20:00)', 'status' => 'Terjadwal'],
-        ];
+        $poliList = $this->getPoliList();
+        $poli = in_array($poli, $poliList, true) ? $poli : 'semua';
 
-        $filteredPoli = array_values(array_filter($poliStatus, static function (array $row) use ($poli) {
-            return $poli === 'semua' || $poli === '' || $row['poli'] === $poli;
-        }));
+        $today = Carbon::today();
+        $polis = Poli::query()
+            ->where('is_active', true)
+            ->when($poli !== 'semua', fn ($q) => $q->where('name', $poli))
+            ->with(['practitioners' => fn ($q) => $q->where('practitioners.is_active', true)->orderBy('practitioners.name')])
+            ->orderBy('name')
+            ->get();
 
-        $filteredStaff = array_values(array_filter($staffSchedules, static function (array $row) use ($poli, $status) {
-            if ($poli !== 'semua' && $poli !== '' && $row['poli'] !== $poli) {
-                return false;
-            }
-            if ($status !== 'semua' && $status !== '' && $row['status'] !== $status) {
-                return false;
+        $totalPoliAktif = $polis->count();
+        $activePractitioners = Practitioner::query()
+            ->where('is_active', true)
+            ->with('polis')
+            ->orderBy('name')
+            ->get();
+        $totalTenagaAktif = $activePractitioners->count();
+
+        $todayQueues = Queue::query()
+            ->whereDate('queue_date', $today)
+            ->get();
+
+        $antreanMenunggu = $todayQueues->whereIn('status', ['waiting', 'menunggu'])->count();
+        $sedangDiperiksa = $todayQueues->whereIn('status', ['dipanggil', 'sedang_dilayani'])->count();
+        $antreanSelesai = $todayQueues->whereIn('status', ['done', 'selesai'])->count();
+
+        $waitDurations = $todayQueues->map(function (Queue $q) {
+            $target = $q->called_at ?? $q->started_at;
+            if ($target && $q->created_at) {
+                return max(0, (int) $q->created_at->diffInMinutes($target));
             }
 
-            return true;
-        }));
+            return null;
+        })->filter(fn ($v) => $v !== null);
+        $avgWaitMinutes = $waitDurations->isNotEmpty() ? (int) round($waitDurations->avg()) : 0;
 
-        $totalWaiting = array_sum(array_column($filteredPoli, 'antrean_menunggu'));
-        $totalActiveExam = array_sum(array_column($filteredPoli, 'sedang_diperiksa'));
-        $avgWait = count($filteredPoli) > 0
-            ? (int) round(array_sum(array_column($filteredPoli, 'rata_tunggu_menit')) / count($filteredPoli))
-            : 0;
-        $onDutyCount = count(array_filter($staffSchedules, static fn (array $s) => $s['status'] === 'Bertugas'));
+        $poliServices = $polis->map(function (Poli $p) use ($todayQueues) {
+            $pQueues = $todayQueues->where('poli_id', $p->id);
+            $waiting = $pQueues->whereIn('status', ['waiting', 'menunggu'])->count();
+            $inExam = $pQueues->whereIn('status', ['dipanggil', 'sedang_dilayani'])->count();
+            $done = $pQueues->whereIn('status', ['done', 'selesai'])->count();
+
+            $pWaits = $pQueues->map(function (Queue $q) {
+                $target = $q->called_at ?? $q->started_at;
+
+                return ($target && $q->created_at) ? max(0, (int) $q->created_at->diffInMinutes($target)) : null;
+            })->filter(fn ($v) => $v !== null);
+            $poliAvgWait = $pWaits->isNotEmpty() ? (int) round($pWaits->avg()) : 0;
+
+            $doctors = $p->practitioners->where('practitioner_type', 'dokter')->pluck('name')->implode(', ');
+            $nurses = $p->practitioners->where('practitioner_type', 'perawat')->pluck('name')->implode(', ');
+
+            return [
+                'poli' => $p->name,
+                'ruang' => $p->code,
+                'status_poli' => $p->is_active ? 'Aktif' : 'Nonaktif',
+                'status' => $p->is_active ? 'Aktif' : 'Nonaktif',
+                'dokter' => $doctors !== '' ? $doctors : 'Belum ditugaskan',
+                'doctor' => $doctors !== '' ? $doctors : 'Belum ditugaskan',
+                'perawat' => $nurses !== '' ? $nurses : 'Perawat klinik',
+                'antrean_menunggu' => $waiting,
+                'sedang_diperiksa' => $inExam,
+                'selesai_hari_ini' => $done,
+                'visits_today' => $pQueues->count(),
+                'kapasitas_persen' => min(100, $pQueues->count() * 10),
+                'rata_tunggu_menit' => $poliAvgWait,
+            ];
+        })->all();
+
+        $staffSchedules = $activePractitioners
+            ->map(function (Practitioner $pr) {
+                $poliNames = $pr->polis->pluck('name')->unique()->implode(', ');
+                $firstPivot = $pr->polis->first()?->pivot;
+                $shift = $firstPivot
+                    ? str_replace(':', '.', substr((string) $firstPivot->start_time, 0, 5)) . '–' . str_replace(':', '.', substr((string) $firstPivot->end_time, 0, 5))
+                    : 'Jam operasional';
+
+                return [
+                    'nama' => $pr->name,
+                    'peran' => $pr->profession_label,
+                    'poli' => $poliNames !== '' ? $poliNames : 'Semua Poli',
+                    'shift' => $shift,
+                    'status' => $pr->polis->isNotEmpty() ? 'Bertugas' : 'Terjadwal',
+                ];
+            })
+            ->filter(function (array $row) use ($poli, $status) {
+                if ($poli !== 'semua' && ! str_contains($row['poli'], $poli) && $row['poli'] !== 'Semua Poli') {
+                    return false;
+                }
+                if ($status !== 'semua' && $row['status'] !== $status) {
+                    return false;
+                }
+
+                return true;
+            })
+            ->values()
+            ->all();
+
+        $okupansi = $totalPoliAktif > 0 ? min(100, (int) round(($todayQueues->count() / max(1, $totalPoliAktif * 10)) * 100)) : 0;
+
+        $slaMetrics = [
+            [
+                'tahap' => 'Pendaftaran ke Pemeriksaan',
+                'status' => $avgWaitMinutes <= 20 ? 'Sesuai SLA' : 'Perlu Atensi',
+                'capaian_menit' => $avgWaitMinutes,
+                'target_menit' => 20,
+            ],
+        ];
 
         return [
-            'selected_poli' => $poli ?: 'semua',
-            'selected_status' => $status ?: 'semua',
+            'poli' => $poli,
+            'selected_poli' => $poli,
+            'status' => $status,
+            'selected_status' => $status,
+            'poli_list' => $poliList,
             'kpis' => [
-                'poli_aktif' => count($poliStatus),
-                'antrean_menunggu' => $totalWaiting,
-                'sedang_diperiksa' => $totalActiveExam,
-                'rata_rata_tunggu_menit' => $avgWait,
-                'tenaga_bertugas' => $onDutyCount,
+                'poli_aktif' => $totalPoliAktif,
+                'dokter_aktif' => $activePractitioners->where('practitioner_type', 'dokter')->count(),
+                'antrean_menunggu' => $antreanMenunggu,
+                'antrean_berjalan' => $antreanMenunggu,
+                'antrean_aktif' => $antreanMenunggu,
+                'sedang_diperiksa' => $sedangDiperiksa,
+                'antrean_selesai' => $antreanSelesai,
+                'rata_rata_tunggu_menit' => $avgWaitMinutes,
+                'sla_target_menit' => 20,
                 'target_sla_menit' => 20,
+                'tenaga_aktif' => $totalTenagaAktif,
+                'tenaga_bertugas' => $totalTenagaAktif,
+                'sla_tercapai_persen' => $avgWaitMinutes <= 20 ? 100 : 80,
+                'okupansi_poli_persen' => $okupansi,
+                'kepatuhan_sop_persen' => 100,
             ],
-            'poli_status' => $filteredPoli,
-            'staff_schedules' => $filteredStaff,
-            'sla_metrics' => [
-                ['tahap' => 'Pendaftaran & Verifikasi', 'capaian_menit' => 4, 'target_menit' => 5, 'status' => 'Sesuai Target'],
-                ['tahap' => 'Pemeriksaan Awal Perawat', 'capaian_menit' => 6, 'target_menit' => 8, 'status' => 'Sesuai Target'],
-                ['tahap' => 'Tunggu Konsultasi Dokter', 'capaian_menit' => $avgWait, 'target_menit' => 20, 'status' => 'Sesuai Target'],
-                ['tahap' => 'Penyiapan Obat Farmasi', 'capaian_menit' => 9, 'target_menit' => 12, 'status' => 'Sesuai Target'],
-            ],
+            'poli_services' => $poliServices,
+            'poli_status' => $poliServices,
+            'staff_schedules' => $staffSchedules,
+            'schedules' => $staffSchedules,
+            'sla_metrics' => $slaMetrics,
+            'bottlenecks' => [],
         ];
     }
 
-    /**
-     * Format angka nominal menjadi Rupiah konsisten.
-     */
     public function formatRupiah(int|float $amount): string
     {
         return 'Rp ' . number_format((float) $amount, 0, ',', '.');
@@ -509,40 +790,21 @@ class ManajemenReportService
 
     private function normalizePeriod(string $period): string
     {
-        $periods = $this->getPeriods();
-
-        return array_key_exists($period, $periods) ? $period : '7_hari';
-    }
-
-    private function getPeriodMultiplier(string $period): float
-    {
-        $periods = $this->getPeriods();
-
-        return $periods[$this->normalizePeriod($period)]['multiplier'];
+        return array_key_exists($period, $this->getPeriods()) ? $period : '7_hari';
     }
 
     /**
-     * Gabungkan ringkasan kunjungan dan pendapatan per poli untuk halaman Ringkasan Klinik.
-     *
-     * @param  array<int, array<string, mixed>>  $visitsByPoli
-     * @param  array<string, int>  $revenueByPoli
-     * @return array<int, array<string, mixed>>
+     * @return array{0: Carbon, 1: Carbon}
      */
-    private function buildPoliSummaryRows(array $visitsByPoli, array $revenueByPoli): array
+    private function dateRangeForPeriod(string $period): array
     {
-        $rows = [];
-        foreach ($visitsByPoli as $item) {
-            $poliName = $item['poli'];
-            $rows[] = [
-                'poli' => $poliName,
-                'kunjungan' => $item['kunjungan'],
-                'persentase_kunjungan' => $item['persentase'],
-                'selesai' => $item['selesai'],
-                'pendapatan' => $revenueByPoli[$poliName] ?? 0,
-            ];
-        }
+        $end = Carbon::today();
+        $start = match ($period) {
+            'hari_ini' => $end->copy(),
+            '30_hari' => $end->copy()->subDays(29),
+            default => $end->copy()->subDays(6),
+        };
 
-        return $rows;
+        return [$start, $end];
     }
 }
-

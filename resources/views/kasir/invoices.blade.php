@@ -89,11 +89,12 @@
                 </div>
 
                 <div class="w-full sm:w-48">
-                    <select name="date"
-                            class="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-[#087F83] bg-white"
-                            style="border-color:var(--klinika-border)">
-                        <option value="{{ date('Y-m-d') }}">{{ \Carbon\Carbon::now()->translatedFormat('j F Y') }}</option>
-                    </select>
+                    <input type="date"
+                           name="date"
+                           value="{{ $date }}"
+                           onchange="this.form.submit()"
+                           class="w-full px-3 py-2 text-xs rounded-lg border focus:outline-none focus:ring-1 focus:ring-[#087F83] bg-white"
+                           style="border-color:var(--klinika-border)">
                 </div>
             </form>
         </div>
@@ -135,7 +136,7 @@
                                 @endif
                             </td>
                             <td class="px-4 py-3 text-xs font-medium">
-                                <a href="{{ route('kasir.show', $inv['invoice_number']) }}" class="inline-flex items-center gap-1 klinika-primary-text hover:underline">
+                                <a href="{{ !empty($inv['is_paid']) ? route('kasir.receipt', $inv['invoice_number']) : route('kasir.show', $inv['invoice_number']) }}" class="inline-flex items-center gap-1 klinika-primary-text hover:underline">
                                     {{ $inv['action_label'] }}
                                 </a>
                             </td>
@@ -152,12 +153,7 @@
         </div>
 
         <div class="px-4 py-3 border-t klinika-border flex items-center justify-between text-xs klinika-muted">
-            <span>Menampilkan 1–{{ count($invoices) }} dari {{ count($invoices) }} data simulasi</span>
-            <div class="flex items-center gap-3">
-                <span class="opacity-50 cursor-not-allowed">Sebelumnya</span>
-                <span class="font-semibold text-slate-800">1</span>
-                <span class="opacity-50 cursor-not-allowed">Berikutnya</span>
-            </div>
+            <span>Menampilkan {{ count($invoices) }} tagihan</span>
         </div>
     </div>
 

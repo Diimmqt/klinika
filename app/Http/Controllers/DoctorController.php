@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\SyncSatuSehat;
+use App\Models\Invoice;
 use App\Models\Patient;
 use App\Models\Poli;
 use App\Models\Practitioner;
@@ -10,6 +11,7 @@ use App\Models\Queue;
 use App\Models\Visit;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
@@ -23,36 +25,60 @@ class DoctorController extends Controller
         $date = $request->input('date', date('Y-m-d'));
         $poliId = $request->input('poli_id');
 
-        $baseQuery = Queue::with(['visit.patient', 'poli'])
-            ->whereDate('queue_date', $date);
-
-        if ($poliId) {
-            $baseQuery->where('poli_id', $poliId);
-        }
-
-        // KPI Counters
-        $menungguCount = (clone $baseQuery)->where('status', 'menunggu')->count();
-        $sedangDiperiksaCount = (clone $baseQuery)->whereIn('status', ['dipanggil', 'sedang_dilayani'])->count();
-        $selesaiCount = (clone $baseQuery)->where('status', 'selesai')->count();
-        $totalCount = (clone $baseQuery)->count();
-
-        // Antrean aktif dokter
-        $activePatient = (clone $baseQuery)
-            ->whereIn('status', ['dipanggil', 'sedang_dilayani'])
-            ->orderBy('updated_at', 'desc')
-            ->first();
-
-        // Antrean yang siap / sedang menunggu pemeriksaan
-        $waitingQueues = (clone $baseQuery)
-            ->whereIn('status', ['menunggu', 'dipanggil'])
+        $allQueues = Queue::with(['visit.patient', 'visit.practitioner', 'poli'])
+            ->whereDate('queue_date', $date)
+            ->whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))
+            ->when($poliId, fn ($q) => $q->where('poli_id', $poliId))
             ->orderBy('queue_number', 'asc')
-            ->paginate(10)
-            ->withQueryString();
+            ->get();
+
+        $completedDoctorQueues = $allQueues->filter(function (Queue $q) {
+            $exam = $q->visit?->doctor_examination ?? [];
+
+            return ! empty($exam) && empty($exam['is_draft']);
+        })->values();
+
+        $inExamQueues = $allQueues->filter(function (Queue $q) {
+            $exam = $q->visit?->doctor_examination ?? [];
+            $nurseDraft = ! empty($q->visit?->assessment_data['is_draft']);
+
+            if (! empty($exam)) {
+                return ! empty($exam['is_draft']);
+            }
+
+            return ! $nurseDraft && in_array($q->status, ['dipanggil', 'sedang_dilayani'], true);
+        })->values();
+
+        $waitingCollection = $allQueues->filter(function (Queue $q) use ($completedDoctorQueues, $inExamQueues) {
+            if ($completedDoctorQueues->contains('id', $q->id) || $inExamQueues->contains('id', $q->id)) {
+                return false;
+            }
+
+            return empty($q->visit?->assessment_data['is_draft']);
+        })->values();
+
+        $menungguCount = $waitingCollection->count();
+        $sedangDiperiksaCount = $inExamQueues->count();
+        $selesaiCount = $completedDoctorQueues->count();
+        $totalCount = $allQueues->count();
+
+        $activePatient = $inExamQueues->sortByDesc('updated_at')->first();
+
+        $perPage = 10;
+        $currentPage = LengthAwarePaginator::resolveCurrentPage();
+        $waitingQueues = new LengthAwarePaginator(
+            $waitingCollection->forPage($currentPage, $perPage)->values(),
+            $waitingCollection->count(),
+            $perPage,
+            $currentPage,
+            ['path' => $request->url(), 'query' => $request->query()]
+        );
 
         $polis = Poli::where('is_active', true)->orderBy('name')->get();
 
         return view('doctor.index', compact(
             'waitingQueues',
+            'completedDoctorQueues',
             'menungguCount',
             'sedangDiperiksaCount',
             'selesaiCount',
@@ -307,7 +333,7 @@ class DoctorController extends Controller
                     'diagnosis' => $diagnosesList,
                     'actions' => $actionsList,
                     'prescriptions' => $prescriptionsList,
-                    'doctor_name' => auth()->user()?->name ?? 'dr. Andi Prasetyo',
+                    'doctor_name' => auth()->user()?->name ?? 'Dokter Pemeriksa',
                     'doctor_id' => auth()->id(),
                     'examined_at' => now()->format('Y-m-d H:i:s'),
                     'is_draft' => ($action === 'draft'),
@@ -317,6 +343,9 @@ class DoctorController extends Controller
                     'nurse_assessment' => $nurseAssessment,
                     'doctor_examination' => $doctorExamPayload,
                 ];
+                if (! empty($existingPayload['pharmacy'])) {
+                    $mergedPayload['pharmacy'] = $existingPayload['pharmacy'];
+                }
 
                 // Simpan ke kolom complaint tabel visits secara terstruktur
                 $queue->visit->update([
@@ -346,6 +375,7 @@ class DoctorController extends Controller
 
             $patientName = $queue->visit->patient->name;
             if ($action === 'submit') {
+                Invoice::syncFromVisit($queue->visit->fresh(['patient', 'poli', 'practitioner', 'queue']));
                 SyncSatuSehat::send('visit', $queue->visit_id, 'doctor', $queue->visit->klinik_id);
                 SyncSatuSehat::send('visit', $queue->visit_id, 'finish', $queue->visit->klinik_id);
 

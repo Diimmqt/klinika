@@ -1,12 +1,12 @@
 @extends('layouts.app')
 
-@section('title', 'Operasional Klinik Sehat Sentosa')
-@section('page-title', 'Operasional Klinik Sehat Sentosa')
+@section('title', 'Operasional ' . ($clinicName ?? 'Klinik Sehat Sentosa'))
+@section('page-title', 'Operasional ' . ($clinicName ?? 'Klinik Sehat Sentosa'))
 
 @section('breadcrumb')
     <a href="{{ route('admin.operasional') }}" class="hover:underline klinika-primary-text">Beranda</a>
     <span class="mx-1">/</span>
-    <span>Operasional Klinik Sehat Sentosa</span>
+    <span>Operasional {{ $clinicName ?? 'Klinik Sehat Sentosa' }}</span>
 @endsection
 
 @section('content')
@@ -15,7 +15,7 @@
     {{-- Header --}}
     <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div>
-            <h2 class="text-xl font-bold" style="color:var(--klinika-text)">Operasional Klinik Sehat Sentosa</h2>
+            <h2 class="text-xl font-bold" style="color:var(--klinika-text)">Operasional {{ $clinicName ?? 'Klinik Sehat Sentosa' }}</h2>
             <p class="text-sm klinika-muted mt-0.5">Gambaran layanan hari ini dan kesiapan sumber daya klinik.</p>
         </div>
         <a href="{{ route('admin.master.jadwal-dokter') }}"

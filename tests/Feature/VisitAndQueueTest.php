@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Patient;
 use App\Models\Poli;
+use App\Models\Practitioner;
 use App\Models\Queue;
 use App\Models\User;
 use App\Models\Visit;
@@ -314,5 +315,200 @@ class VisitAndQueueTest extends TestCase
         $response->assertRedirect(route('visits.index'));
         $visit->refresh();
         $this->assertEquals('cancelled', $visit->status);
+    }
+
+    public function test_visit_confirm_page_works_on_both_post_and_get(): void
+    {
+        // 1. POST /visits/confirm (Langkah 1 -> Langkah 2)
+        $postResponse = $this->post(route('visits.confirm'), [
+            'patient_id' => $this->patient->id,
+            'visit_date' => date('Y-m-d'),
+            'poli_id'    => $this->poliUmum->id,
+            'complaint'  => 'Demam ringan',
+        ]);
+
+        $postResponse->assertStatus(200);
+        $postResponse->assertSee('Konfirmasi kunjungan');
+        $postResponse->assertSee($this->patient->name);
+        $postResponse->assertSee($this->poliUmum->name);
+
+        // 2. GET /visits/confirm (refresh halaman atau redirect back())
+        $getResponse = $this->get(route('visits.confirm.show'));
+
+        $getResponse->assertStatus(200);
+        $getResponse->assertSee('Konfirmasi kunjungan');
+        $getResponse->assertSee($this->patient->name);
+        $getResponse->assertSee('Demam ringan');
+
+        // 3. GET /visits/confirm pada session baru (akses langsung URL)
+        $this->flushSession();
+        $this->actingAs($this->user);
+
+        $directGetResponse = $this->get('/visits/confirm');
+
+        $directGetResponse->assertStatus(200);
+        $directGetResponse->assertSee('Konfirmasi kunjungan');
+    }
+
+    public function test_active_clinic_doctor_account_automatically_appears_in_visit_create_and_persists_on_visit(): void
+    {
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'dokter']);
+
+        $activeDoctorUser = User::create([
+            'name' => 'Dr. Dimitar',
+            'email' => 'dimitar.dokter@klinika.id',
+            'klinik_id' => $this->user->clinicCode(),
+            'password' => bcrypt('password'),
+            'is_active' => true,
+            'activated_at' => now(),
+        ]);
+        $activeDoctorUser->assignRole('dokter');
+
+        $inactiveDoctorUser = User::create([
+            'name' => 'Dr. Nonaktif',
+            'email' => 'nonaktif.dokter@klinika.id',
+            'klinik_id' => $this->user->clinicCode(),
+            'password' => bcrypt('password'),
+            'is_active' => false,
+        ]);
+        $inactiveDoctorUser->assignRole('dokter');
+
+        $otherClinicDoctorUser = User::create([
+            'name' => 'Dr. Klinik Sebelah',
+            'email' => 'sebelah.dokter@klinika.id',
+            'klinik_id' => 'KBS-02',
+            'password' => bcrypt('password'),
+            'is_active' => true,
+            'activated_at' => now(),
+        ]);
+        $otherClinicDoctorUser->assignRole('dokter');
+
+        $createResponse = $this->get(route('patients.visits.create', $this->patient));
+
+        $createResponse->assertStatus(200);
+        $createResponse->assertSee('Dr. Dimitar');
+        $createResponse->assertDontSee('Dr. Nonaktif');
+        $createResponse->assertDontSee('Dr. Klinik Sebelah');
+        $createResponse->assertDontSee('drg. Nabila Sari');
+
+        $practitioner = Practitioner::where('user_id', $activeDoctorUser->id)->first();
+        $this->assertNotNull($practitioner);
+        $this->assertTrue($practitioner->is_active);
+        $this->assertEquals('dokter', $practitioner->practitioner_type);
+
+        $confirmResponse = $this->post(route('visits.confirm'), [
+            'patient_id' => $this->patient->id,
+            'visit_date' => date('Y-m-d'),
+            'poli_id' => $this->poliUmum->id,
+            'practitioner_id' => $practitioner->id,
+            'complaint' => 'Kontrol rutin',
+        ]);
+
+        $confirmResponse->assertStatus(200);
+        $confirmResponse->assertSee('Dr. Dimitar');
+
+        $storeResponse = $this->post(route('visits.store'), [
+            'patient_id' => $this->patient->id,
+            'poli_id' => $this->poliUmum->id,
+            'practitioner_id' => $practitioner->id,
+            'visit_date' => date('Y-m-d'),
+            'complaint' => 'Kontrol rutin',
+            'redirect_to' => 'index',
+        ]);
+
+        $storeResponse->assertRedirect(route('visits.index'));
+        $this->assertDatabaseHas('visits', [
+            'patient_id' => $this->patient->id,
+            'poli_id' => $this->poliUmum->id,
+            'practitioner_id' => $practitioner->id,
+        ]);
+
+        $indexResponse = $this->get(route('visits.index'));
+        $indexResponse->assertStatus(200);
+        $indexResponse->assertSee('Dr. Dimitar');
+    }
+
+    public function test_end_to_end_patient_flows_across_pendaftaran_perawat_dokter_apoteker_and_kasir_dashboards(): void
+    {
+        foreach (['pendaftaran', 'perawat', 'dokter', 'apoteker', 'kasir'] as $role) {
+            \Spatie\Permission\Models\Role::firstOrCreate(['name' => $role, 'guard_name' => 'web']);
+        }
+        $this->user->assignRole(['pendaftaran', 'perawat', 'dokter', 'apoteker', 'kasir']);
+
+        $this->post(route('visits.store'), [
+            'patient_id' => $this->patient->id,
+            'poli_id'    => $this->poliUmum->id,
+            'visit_date' => date('Y-m-d'),
+            'complaint'  => 'Batuk 2 hari',
+        ])->assertRedirect();
+
+        $visit = Visit::latest('id')->firstOrFail();
+        $queue = $visit->queue;
+
+        // 1. Pendaftaran dashboard shows real patient & zero static dummy names
+        $this->get(route('pendaftaran.dashboard'))
+            ->assertOk()
+            ->assertSee($this->patient->name)
+            ->assertSee($visit->visit_number)
+            ->assertDontSee('Ahmad Fauzi');
+
+        // 2. Perawat dashboard shows patient waiting & zero dummy names
+        $this->get(route('perawat.index'))
+            ->assertOk()
+            ->assertSee($this->patient->name)
+            ->assertDontSee('Fitri Handayani');
+
+        // Submit Perawat examination -> sends to Dokter
+        $this->post(route('perawat.examination.store', $queue), [
+            'action' => 'submit',
+            'keluhan_utama' => 'Batuk berdahak',
+            'sistolik' => 118,
+            'diastolik' => 76,
+            'nadi' => 82,
+            'suhu' => 37.8,
+            'berat_badan' => 58,
+            'kesadaran' => 'Compos mentis',
+        ])->assertRedirect(route('perawat.index'));
+
+        // 3. Dokter dashboard immediately shows patient waiting for doctor
+        $this->get(route('dokter.index'))
+            ->assertOk()
+            ->assertSee($this->patient->name)
+            ->assertSee('Siap diperiksa dokter')
+            ->assertDontSee('Dewi Kartika');
+
+        // Submit Dokter examination with prescription
+        $this->post(route('dokter.examination.store', $queue), [
+            'action' => 'submit',
+            'subjective' => 'Batuk berdahak',
+            'objective' => 'Faring hiperemis',
+            'assessment' => 'ISPA',
+            'plan' => 'Paracetamol 500 mg',
+            'diagnosis_code' => ['J06.9'],
+            'diagnosis_name' => ['Acute upper respiratory infection'],
+            'prescriptions' => [
+                [
+                    'medicine_name' => 'Paracetamol 500 mg',
+                    'dose' => '1 tab',
+                    'frequency' => '3x1',
+                    'instruction' => 'Sesudah makan',
+                    'quantity' => 10,
+                ],
+            ],
+        ])->assertRedirect(route('dokter.index'));
+
+        // 4. Apoteker dashboard immediately shows real prescription
+        $this->get(route('apoteker.index'))
+            ->assertOk()
+            ->assertSee($visit->rx_number)
+            ->assertSee($this->patient->name)
+            ->assertDontSee('Hendra Wijaya');
+
+        // 5. Kasir dashboard immediately shows real unpaid invoice
+        $this->get(route('kasir.index'))
+            ->assertOk()
+            ->assertSee($this->patient->name)
+            ->assertSee($visit->visit_number)
+            ->assertDontSee('Rizky Maulana');
     }
 }

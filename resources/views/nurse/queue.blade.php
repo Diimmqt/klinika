@@ -27,7 +27,7 @@
         <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
             <span class="text-xs font-medium text-slate-500">Menunggu awal</span>
             <div class="text-2xl font-bold text-slate-900 mt-1">{{ $stats['menunggu'] }}</div>
-            <span class="text-[10px] text-slate-400 block mt-1">Petugas: Ns. Maya Putri</span>
+            <span class="text-[10px] text-slate-400 block mt-1">Petugas: {{ auth()->user()?->name ?? 'Perawat Pemeriksa' }}</span>
         </div>
         <div class="p-4 rounded-xl bg-white border border-slate-200 shadow-2xs">
             <span class="text-xs font-medium text-slate-500">Dipanggil</span>

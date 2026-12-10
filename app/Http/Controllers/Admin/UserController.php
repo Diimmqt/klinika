@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserRequest;
 use App\Mail\AccountActivationMail;
+use App\Models\Practitioner;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -150,7 +152,10 @@ class UserController extends Controller
                 ? $request->input('password')
                 : Str::password(10, letters: true, numbers: true, symbols: false);
 
-            $user = DB::transaction(function () use ($request, $initialPassword, $targetKlinikId) {
+            $expiresAt = now()->addDay();
+            $roleLabel = '';
+
+            $user = DB::transaction(function () use ($request, $initialPassword, $targetKlinikId, $expiresAt, &$roleLabel) {
                 $user = User::create([
                     'name' => $request->input('name'),
                     'email' => $request->input('email'),
@@ -161,21 +166,22 @@ class UserController extends Controller
                     'password_changed_at' => null,
                 ]);
                 $user->syncRoles($request->input('roles', []));
+                $user->load('roles');
+                Practitioner::syncFromUser($user);
 
-                return $user->load('roles');
+                $activationUrl = URL::temporarySignedRoute('account.activate', $expiresAt, ['user' => $user->id]);
+                $roleLabel = $user->roleLabel();
+
+                Mail::to($user->email)->send(
+                    new AccountActivationMail($user, $roleLabel, $initialPassword, $activationUrl)
+                );
+
+                return $user;
             });
 
             if ($authUser->hasRole('super_admin')) {
                 session(['active_klinik_id' => $targetKlinikId]);
             }
-
-            $expiresAt = now()->addDay();
-            $activationUrl = URL::temporarySignedRoute('account.activate', $expiresAt, ['user' => $user->id]);
-            $roleLabel = $user->roleLabel();
-
-            Mail::to($user->email)->send(
-                new AccountActivationMail($user, $roleLabel, $initialPassword, $activationUrl)
-            );
 
             $expires = $expiresAt->timezone(config('app.timezone'))->format('d M Y H:i');
             $message = "Akun '{$user->name}' untuk {$user->clinicCode()} berhasil dibuat. Email aktivasi dan kata sandi awal telah dikirim ke {$user->email}.";
@@ -259,6 +265,8 @@ class UserController extends Controller
                 if ($request->has('roles')) {
                     $user->syncRoles($request->input('roles', []));
                 }
+                $user->load('roles');
+                Practitioner::syncFromUser($user);
             });
 
             return redirect()
@@ -293,6 +301,8 @@ class UserController extends Controller
             'is_active' => true,
             'activated_at' => $user->activated_at ?? now(),
         ]);
+        $user->load('roles');
+        Practitioner::syncFromUser($user);
 
         return redirect()
             ->route('admin.users.index')
@@ -312,12 +322,18 @@ class UserController extends Controller
         $this->authorizeClinicAccess($user);
 
         $request->validate([
-            'verified_identity' => ['required'],
+            'verified_identity' => ['accepted'],
         ]);
+
+        $result = PasswordResetController::sendResetLink($user);
+        if (! $result['ok']) {
+            return back()->with('error', $result['message']);
+        }
 
         return back()
             ->with('reset_sent', true)
-            ->with('sent_at', now());
+            ->with('sent_at', now())
+            ->with('success', $result['message']);
     }
 
     public function destroy(User $user): RedirectResponse
@@ -341,6 +357,8 @@ class UserController extends Controller
                 'is_active' => false,
                 'activated_at' => $user->activated_at ?? $user->created_at,
             ]);
+            $user->load('roles');
+            Practitioner::syncFromUser($user);
 
             return redirect()
                 ->route('admin.users.index')

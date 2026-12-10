@@ -87,6 +87,10 @@
                         <span class="font-semibold text-slate-800">{{ $visit->status_label }}</span>
                     </div>
                     <div>
+                        <span class="text-slate-400 block">Dokter Tujuan:</span>
+                        <span class="font-semibold text-slate-800">{{ $visit->practitioner?->name ?? 'Belum ditentukan' }}</span>
+                    </div>
+                    <div>
                         <span class="text-slate-400 block">Petugas Pendaftaran:</span>
                         <span class="font-semibold text-slate-800">{{ $visit->creator->name ?? 'Petugas Pendaftaran' }}</span>
                     </div>
@@ -104,10 +108,10 @@
                     @endif
                 </div>
 
-                @if ($visit->complaint)
+                @if ($visit->clean_complaint !== '')
                     <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
                         <span class="font-bold text-slate-700 block mb-0.5">Keluhan Pasien:</span>
-                        <p class="text-slate-600 leading-relaxed">{{ $visit->complaint }}</p>
+                        <p class="text-slate-600 leading-relaxed">{{ $visit->clean_complaint }}</p>
                     </div>
                 @endif
             </div>
