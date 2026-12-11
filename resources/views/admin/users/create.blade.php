@@ -17,16 +17,30 @@
 @php
     $isSuperAdmin = auth()->user()?->hasRole('super_admin');
     $defaultKlinik = old('klinik_id', $selectedKlinikId ?? \App\Models\User::activeClinicCode());
+    $clinicsWithAdmin = $clinicsWithAdmin ?? collect();
+    $adminClinicCodes = $clinicsWithAdmin->keys()->values()->all();
 @endphp
 <div class="space-y-5">
 
     {{-- Page heading --}}
     <div>
-        <h2 class="text-2xl font-bold tracking-tight" style="color:var(--klinika-text)">Tambah akun pengguna</h2>
+        <h2 class="text-2xl font-bold tracking-tight" style="color:var(--klinika-text)">
+            {{ $isSuperAdmin ? 'Tambah Admin Klinik' : 'Tambah akun pengguna' }}
+        </h2>
         <p class="text-sm klinika-muted mt-1">
-            Buat akun melalui undangan aktivasi email. Akun ditempatkan khusus pada klinik yang dipilih dan kata sandi awal di-<em>generate</em> otomatis (ter-<em>hash</em>).
+            @if($isSuperAdmin)
+                Super Admin hanya dapat membuat maksimal 1 akun Admin Klinik per klinik melalui undangan aktivasi email. Akun staf klinik dikelola oleh Admin Klinik masing-masing.
+            @else
+                Buat akun melalui undangan aktivasi email. Akun ditempatkan khusus pada klinik yang dipilih dan kata sandi awal di-<em>generate</em> otomatis (ter-<em>hash</em>).
+            @endif
         </p>
     </div>
+
+    @if(session('error'))
+    <div class="p-4 rounded-lg border flex items-center gap-2.5 text-xs font-medium" style="background:#FFF1F2;border-color:#FECDD3;color:#9F1239">
+        <span>{{ session('error') }}</span>
+    </div>
+    @endif
 
     <style>
         #confirm-user-modal::backdrop {
@@ -94,11 +108,13 @@
                         @if($isSuperAdmin)
                             <div class="relative">
                                 <select id="klinik" name="klinik_id" required
+                                        onchange="updateAdminClinicLimitNotice()"
                                         class="w-full px-3.5 py-2.5 rounded-md border text-sm appearance-none outline-none pr-9"
                                         style="border-color:var(--klinika-border);background:#F4F7F8;color:var(--klinika-text)">
                                     @foreach(\App\Models\User::clinicOptions() as $code => $info)
+                                        @php $hasAdmin = $clinicsWithAdmin->has($code); @endphp
                                         <option value="{{ $code }}" {{ $defaultKlinik === $code ? 'selected' : '' }}>
-                                            {{ $info['label'] }}
+                                            {{ $info['label'] }}{{ $hasAdmin ? ' (Sudah ada Admin Klinik)' : '' }}
                                         </option>
                                     @endforeach
                                 </select>
@@ -106,7 +122,10 @@
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
                                 </svg>
                             </div>
-                            <p class="text-[11px] klinika-muted mt-1">Akun ini hanya akan muncul dan berlaku pada klinik yang dipilih.</p>
+                            <p class="text-[11px] klinika-muted mt-1">Maksimal 1 akun Admin Klinik untuk setiap klinik.</p>
+                            <div id="clinic-admin-exists-warning" class="hidden mt-2 rounded-md border p-3 text-xs" style="background:#FFF8ED;border-color:#F5D9A8;color:#96611C">
+                                Klinik ini sudah memiliki 1 akun Admin Klinik. Pilih klinik lain yang belum memiliki Admin Klinik.
+                            </div>
                         @else
                             <input type="hidden" id="klinik" name="klinik_id" value="{{ auth()->user()->clinicCode() }}">
                             <input type="text" value="{{ auth()->user()->clinicLabel() }}" disabled
@@ -127,9 +146,11 @@
                                         class="w-full px-3.5 py-2.5 rounded-md border text-sm appearance-none outline-none pr-9"
                                         style="border-color:var(--klinika-border);background:#F4F7F8;color:var(--klinika-text)"
                                         onchange="updateRoleSummary(this.value)">
-                                    <option value="">-- Pilih role --</option>
+                                    @if($roles->count() > 1)
+                                        <option value="">-- Pilih role --</option>
+                                    @endif
                                     @foreach ($roles as $r)
-                                        <option value="{{ $r->name }}" {{ old('roles.0', request('role')) === $r->name ? 'selected' : '' }}>
+                                        <option value="{{ $r->name }}" {{ ($roles->count() === 1 || old('roles.0', request('role')) === $r->name) ? 'selected' : '' }}>
                                             {{ \App\Models\User::ROLE_LABELS[$r->name] ?? ucwords(str_replace('_', ' ', $r->name)) }}
                                         </option>
                                     @endforeach
@@ -379,7 +400,24 @@ function openConfirmModal() {
     }
 }
 
+const clinicsWithAdmin = @json($adminClinicCodes);
+
+function updateAdminClinicLimitNotice() {
+    const klinikEl = document.getElementById('klinik');
+    const warnEl = document.getElementById('clinic-admin-exists-warning');
+    const submitBtn = document.getElementById('btn-open-confirm');
+    if (!klinikEl || !warnEl || !submitBtn || klinikEl.tagName !== 'SELECT') return;
+
+    const hasAdmin = clinicsWithAdmin.includes(klinikEl.value);
+    warnEl.classList.toggle('hidden', !hasAdmin);
+    submitBtn.disabled = hasAdmin;
+    submitBtn.classList.toggle('opacity-50', hasAdmin);
+    submitBtn.classList.toggle('cursor-not-allowed', hasAdmin);
+    submitBtn.classList.toggle('cursor-pointer', !hasAdmin);
+}
+
 const sel = document.getElementById('role_select');
 if (sel && sel.value) updateRoleSummary(sel.value);
+updateAdminClinicLimitNotice();
 </script>
 @endpush

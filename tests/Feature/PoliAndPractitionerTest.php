@@ -7,6 +7,7 @@ use App\Models\Poli;
 use App\Models\Practitioner;
 use App\Models\User;
 use App\Models\Visit;
+use Database\Seeders\RbacSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -15,7 +16,17 @@ class PoliAndPractitionerTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_poli_and_practitioner_pages_are_accessible_directly_without_login(): void
+    protected User $adminKlinik;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(RbacSeeder::class);
+        $this->adminKlinik = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
+        $this->adminKlinik->assignRole('admin_klinik');
+    }
+
+    public function test_poli_and_practitioner_pages_require_auth_and_admin_role(): void
     {
         $poli = Poli::create([
             'code' => 'POLI-UMUM',
@@ -30,6 +41,15 @@ class PoliAndPractitionerTest extends TestCase
             'is_active' => true,
         ]);
 
+        $this->get('/poli')->assertRedirect(route('login'));
+        $this->get('/tenaga-kesehatan')->assertRedirect(route('login'));
+
+        $staff = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
+        $staff->assignRole('pendaftaran');
+        $this->actingAs($staff)->get('/poli')->assertForbidden();
+        $this->actingAs($staff)->get('/tenaga-kesehatan')->assertForbidden();
+
+        $this->actingAs($this->adminKlinik);
         $this->get('/poli')->assertOk()->assertSee('Pengelolaan Data Poli')->assertSee('Poli Umum');
         $this->get('/poli/create')->assertOk()->assertSee('Tambah Data Poli');
         $this->get("/poli/{$poli->id}")->assertOk()->assertSee('Poli Umum');
@@ -43,6 +63,7 @@ class PoliAndPractitionerTest extends TestCase
 
     public function test_poli_crud_validation_status_toggle_and_delete_protection(): void
     {
+        $this->actingAs($this->adminKlinik);
         // Create valid poli (code & queue_prefix normalized uppercase)
         $response = $this->post('/poli', [
             'code' => 'poli-gigi',
@@ -120,8 +141,20 @@ class PoliAndPractitionerTest extends TestCase
 
     public function test_practitioner_crud_profession_grouping_and_poli_connection_via_existing_schedules(): void
     {
+        $this->actingAs($this->adminKlinik);
         $poliUmum = Poli::create(['code' => 'POLI-UMUM', 'name' => 'Poli Umum', 'queue_prefix' => 'A', 'is_active' => true]);
         $poliKia = Poli::create(['code' => 'POLI-KIA', 'name' => 'Poli KIA & Anak', 'queue_prefix' => 'C', 'is_active' => true]);
+
+        // Cross-clinic poli_ids and user_id are rejected
+        $otherPoli = Poli::create(['klinik_id' => 'KBS-02', 'code' => 'POLI-B', 'name' => 'Poli B', 'queue_prefix' => 'B', 'is_active' => true]);
+        $otherUser = User::factory()->create(['klinik_id' => 'KBS-02', 'is_active' => true]);
+        $this->post('/tenaga-kesehatan', [
+            'name' => 'dr. Lintas Klinik',
+            'practitioner_type' => 'dokter',
+            'poli_ids' => [$otherPoli->id],
+            'user_id' => $otherUser->id,
+            'is_active' => '1',
+        ])->assertSessionHasErrors(['poli_ids.0', 'user_id']);
 
         // Validation rejects invalid profession
         $this->post('/tenaga-kesehatan', [

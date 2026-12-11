@@ -41,7 +41,7 @@
         <div>
             <h2 class="text-xl font-bold" style="color:var(--klinika-text)">Detail pengguna</h2>
             <p class="text-xs klinika-muted mt-0.5">
-                Identitas, role, status, dan riwayat login {{ $user->name }}. Super Admin dapat mengedit pengguna dan menonaktifkan akses.
+                Identitas, role, status, dan riwayat login {{ $user->name }}.
             </p>
         </div>
         <a href="{{ route('admin.users.edit', $user) }}"
@@ -165,18 +165,12 @@
 
                     <div>
                         <span class="klinika-muted block">Kata sandi</span>
-                        <span class="font-medium" style="color:var(--klinika-text)">Tersimpan aman; tidak dapat dilihat</span>
+                        <span class="font-medium" style="color:var(--klinika-text)">Tersimpan aman; hanya dapat diubah oleh pemilik akun</span>
                     </div>
-                </div>
-
-                <div class="pt-2">
-                    <a href="{{ route('admin.users.edit', $user) }}"
-                       class="w-full inline-block text-center px-4 py-2 rounded-lg border klinika-border text-xs font-semibold hover:bg-slate-50 transition-colors" style="color:var(--klinika-text)">
-                        Reset melalui Edit pengguna
-                    </a>
                 </div>
             </div>
 
+            @if(!auth()->user()?->hasRole('super_admin') && !$user->hasRole('super_admin') && $user->id !== auth()->id())
             {{-- Nonaktifkan akun --}}
             <div class="klinika-card p-5 space-y-3">
                 <h3 class="font-semibold text-sm" style="color:var(--klinika-text)">Nonaktifkan akun</h3>
@@ -190,6 +184,7 @@
                     </a>
                 </div>
             </div>
+            @endif
 
             {{-- Data tetap terlindungi --}}
             <div class="rounded-lg border p-3.5 bg-teal-50/60 border-teal-200 text-xs">

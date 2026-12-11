@@ -222,7 +222,10 @@ class SatuSehatSyncWorkflowTest extends TestCase
         $this->assertSame('ENC-KSS-99', $visit->satusehat_encounter_id);
 
         // 2. Perawat -> Encounter In-Progress + Observation tanda vital
-        $this->actingAs($this->adminA)->post(route('perawat.examination.store', $queue), [
+        $perawat = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
+        $perawat->assignRole('perawat');
+
+        $this->actingAs($perawat)->post(route('perawat.examination.store', $queue), [
             'action' => 'submit',
             'keluhan_utama' => 'Demam 2 hari',
             'sistolik' => 120,
@@ -371,5 +374,126 @@ class SatuSehatSyncWorkflowTest extends TestCase
         $this->assertSame(Visit::SYNC_SYNCED, $visitA->satusehat_sync_status);
         $this->assertNotNull($visitA->satusehat_synced_at);
         $this->assertNull($visitA->satusehat_sync_error);
+
+        // Kunjungan tanpa log sync sama sekali tidak boleh memicu Undefined array key di /admin/satusehat
+        Visit::create([
+            'klinik_id' => 'KSS-01',
+            'visit_number' => Visit::generateVisitNumber(),
+            'patient_id' => $patientA->id,
+            'poli_id' => $poliA->id,
+            'visit_date' => date('Y-m-d'),
+            'status' => 'registered',
+            'created_by' => $this->adminA->id,
+        ]);
+        $this->actingAs($this->adminA)->get(route('admin.satusehat.index'))->assertOk();
+    }
+
+    public function test_fhir_payloads_use_utc_ucum_medication_type_and_reuse_location_id(): void
+    {
+        $posts = 0;
+        Http::fake(function (Request $request) use (&$posts) {
+            if (str_contains($request->url(), '/accesstoken')) {
+                return Http::response(['access_token' => 'tok-kss-01', 'expires_in' => 1799], 200);
+            }
+            if (str_contains($request->url(), '/Location')) {
+                if ($request->method() === 'GET') {
+                    return Http::response([
+                        'resourceType' => 'Bundle',
+                        'type' => 'searchset',
+                        'total' => 1,
+                        'entry' => [['resource' => ['resourceType' => 'Location', 'id' => 'LOC-EXISTING']]],
+                    ], 200);
+                }
+                $posts++;
+
+                return Http::response(['resourceType' => 'Location', 'id' => 'LOC-NEW'], 201);
+            }
+
+            return Http::response([], 404);
+        });
+
+        $poli = Poli::create([
+            'klinik_id' => 'KSS-01',
+            'code' => 'POLI-REUSE',
+            'name' => 'Poli Reuse',
+            'queue_prefix' => 'R',
+            'is_active' => true,
+        ]);
+
+        $this->assertSame('LOC-EXISTING', app(SatuSehatSyncService::class)->syncLocation($poli));
+        $this->assertSame(0, $posts);
+        $this->assertSame('LOC-EXISTING', $poli->fresh()->satusehat_location_id);
+
+        $practitioner = Practitioner::create([
+            'klinik_id' => 'KSS-01',
+            'name' => 'dr. Payload',
+            'practitioner_type' => 'dokter',
+            'satusehat_practitioner_id' => 'PRAC-KSS-01',
+            'is_active' => true,
+        ]);
+        $practitioner->syncPoliAssignments([$poli->id]);
+
+        $patient = Patient::create([
+            'klinik_id' => 'KSS-01',
+            'medical_record_number' => Patient::generateMedicalRecordNumber(),
+            'nik' => '3273010101900008',
+            'name' => 'Siti Payload',
+            'gender' => 'P',
+            'birth_place' => 'Bandung',
+            'birth_date' => '1992-02-02',
+            'satusehat_ihs_number' => 'P-PAY-01',
+            'created_by' => $this->adminA->id,
+        ]);
+
+        $visit = Visit::create([
+            'klinik_id' => 'KSS-01',
+            'visit_number' => 'VISIT-PAYLOAD-1',
+            'patient_id' => $patient->id,
+            'poli_id' => $poli->id,
+            'practitioner_id' => $practitioner->id,
+            'visit_date' => date('Y-m-d'),
+            'status' => 'in_progress',
+            'satusehat_encounter_id' => 'ENC-PAY-01',
+            'complaint' => json_encode([
+                'nurse_assessment' => [
+                    'recorded_at' => '2026-12-09 10:00:00',
+                    'vital_signs' => ['sistolik' => 120, 'nadi' => 80, 'suhu' => 37.5],
+                ],
+                'doctor_examination' => [
+                    'is_draft' => false,
+                    'examined_at' => '2026-12-09 11:00:00',
+                    'diagnosis' => [['code' => 'J06.9', 'name' => 'Acute URI']],
+                    'prescriptions' => [[
+                        'kfa_code' => '93000095',
+                        'medicine_name' => 'Paracetamol 500 mg Tablet',
+                        'dose' => '1 tab',
+                        'quantity' => 10,
+                    ]],
+                ],
+            ]),
+            'created_by' => $this->adminA->id,
+        ]);
+        $visit->load(['patient', 'poli', 'practitioner', 'clinic']);
+
+        $service = app(SatuSehatSyncService::class);
+        $encounter = $service->buildEncounterPayload($visit, 'ORG-KSS-01', 'arrived');
+        $this->assertStringEndsWith('+00:00', $encounter['period']['start']);
+        $this->assertSame('Practitioner/PRAC-KSS-01', $encounter['participant'][0]['individual']['reference']);
+
+        $obs = $service->buildObservationPayloads($visit);
+        $this->assertStringEndsWith('+00:00', $obs['Observation:8480-6']['effectiveDateTime']);
+        $this->assertSame('mm[Hg]', $obs['Observation:8480-6']['valueQuantity']['code']);
+        $this->assertSame('mmHg', $obs['Observation:8480-6']['valueQuantity']['unit']);
+        $this->assertSame('/min', $obs['Observation:8867-4']['valueQuantity']['code']);
+        $this->assertSame('Cel', $obs['Observation:8310-5']['valueQuantity']['code']);
+        $this->assertSame('Practitioner/PRAC-KSS-01', $obs['Observation:8480-6']['performer'][0]['reference']);
+
+        $condition = $service->buildConditionPayloads($visit)['Condition:J06.9'];
+        $this->assertStringEndsWith('+00:00', $condition['recordedDate']);
+        $this->assertSame('Practitioner/PRAC-KSS-01', $condition['recorder']['reference']);
+
+        $med = $service->buildMedicationPayload($visit, 'ORG-KSS-01', $visit->prescriptions[0]);
+        $this->assertSame('https://fhir.kemkes.go.id/r4/StructureDefinition/MedicationType', $med['extension'][0]['url']);
+        $this->assertSame('NC', $med['extension'][0]['valueCodeableConcept']['coding'][0]['code']);
     }
 }

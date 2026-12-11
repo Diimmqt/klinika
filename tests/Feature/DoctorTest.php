@@ -8,6 +8,7 @@ use App\Models\Queue;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class DoctorTest extends TestCase
@@ -29,6 +30,8 @@ class DoctorTest extends TestCase
             'email' => 'dokter@klinika.id',
             'password' => bcrypt('password'),
         ]);
+        Role::firstOrCreate(['name' => 'dokter', 'guard_name' => 'web']);
+        $this->user->assignRole('dokter');
 
         $this->poli = Poli::create([
             'code' => 'POLI-UMUM',
@@ -271,5 +274,16 @@ class DoctorTest extends TestCase
         ])->assertRedirect(route('dokter.index'));
 
         $this->assertSame('completed', $this->visit->fresh()->status);
+    }
+
+    public function test_non_doctor_cannot_access_doctor_routes_or_rme(): void
+    {
+        $kasirRole = Role::firstOrCreate(['name' => 'kasir', 'guard_name' => 'web']);
+        $kasir = User::factory()->create(['is_active' => true]);
+        $kasir->assignRole($kasirRole);
+
+        $this->actingAs($kasir)->get(route('dokter.index'))->assertForbidden();
+        $this->actingAs($kasir)->get(route('dokter.rme', $this->patient))->assertForbidden();
+        $this->actingAs($kasir)->post(route('dokter.examination.store', $this->queue), [])->assertForbidden();
     }
 }

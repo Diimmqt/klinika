@@ -9,6 +9,7 @@ use App\Models\Patient;
 use App\Models\Poli;
 use App\Models\Practitioner;
 use App\Models\SatuSehatSyncLog;
+use App\Models\User;
 use App\Models\Visit;
 use App\Services\Satusehat\SatusehatClient;
 use Illuminate\Http\RedirectResponse;
@@ -37,7 +38,11 @@ class ClinicSatusehatController extends Controller
             'local_only' => $clinics->where('satusehat_mode', Clinic::MODE_DISABLED)->count(),
         ];
 
-        return view('admin.clinics.index', compact('clinics', 'stats'));
+        $adminKlinikByClinic = User::role('admin_klinik')
+            ->get(['id', 'name', 'email', 'klinik_id', 'is_active'])
+            ->keyBy(fn (User $u) => $u->clinicCode());
+
+        return view('admin.clinics.index', compact('clinics', 'stats', 'adminKlinikByClinic'));
     }
 
     /**
@@ -83,13 +88,18 @@ class ClinicSatusehatController extends Controller
     }
 
     /**
-     * Pintasan dari daftar klinik untuk beralih ke klinik tertentu lalu membuka pembuatan akun Admin Klinik.
+     * Pintasan dari daftar klinik untuk beralih ke klinik tertentu lalu membuka pembuatan/pengelolaan akun Admin Klinik.
      */
     public function clinicsManage(Clinic $clinic): RedirectResponse
     {
         abort_unless(auth()->user()?->hasRole('super_admin'), 403);
 
         session(['active_klinik_id' => $clinic->code]);
+
+        $existingAdmin = User::role('admin_klinik')->where('klinik_id', $clinic->code)->first();
+        if ($existingAdmin) {
+            return redirect()->route('admin.users.show', $existingAdmin);
+        }
 
         return redirect()->route('admin.users.create', ['role' => 'admin_klinik']);
     }

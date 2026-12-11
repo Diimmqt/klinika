@@ -12,16 +12,16 @@ use Illuminate\Support\Carbon;
 
 class SatuSehatSyncService
 {
-    /** LOINC mapping for SATUSEHAT Observation (Tanda Vital). */
+    /** LOINC mapping for SATUSEHAT Observation (Tanda Vital). `ucum` = kode UCUM, `unit` = tampilan. */
     public const VITAL_LOINC = [
-        'sistolik' => ['code' => '8480-6', 'display' => 'Systolic blood pressure', 'unit' => 'mm[Hg]'],
-        'diastolik' => ['code' => '8462-4', 'display' => 'Diastolic blood pressure', 'unit' => 'mm[Hg]'],
-        'nadi' => ['code' => '8867-4', 'display' => 'Heart rate', 'unit' => '/min'],
-        'respirasi' => ['code' => '9279-1', 'display' => 'Respiratory rate', 'unit' => '/min'],
-        'suhu' => ['code' => '8310-5', 'display' => 'Body temperature', 'unit' => 'Cel'],
-        'spo2' => ['code' => '59408-5', 'display' => 'Oxygen saturation in Arterial blood by Pulse oximetry', 'unit' => '%'],
-        'berat_badan' => ['code' => '29463-7', 'display' => 'Body weight', 'unit' => 'kg'],
-        'tinggi_badan' => ['code' => '8302-2', 'display' => 'Body height', 'unit' => 'cm'],
+        'sistolik' => ['code' => '8480-6', 'display' => 'Systolic blood pressure', 'unit' => 'mmHg', 'ucum' => 'mm[Hg]'],
+        'diastolik' => ['code' => '8462-4', 'display' => 'Diastolic blood pressure', 'unit' => 'mmHg', 'ucum' => 'mm[Hg]'],
+        'nadi' => ['code' => '8867-4', 'display' => 'Heart rate', 'unit' => 'beats/minute', 'ucum' => '/min'],
+        'respirasi' => ['code' => '9279-1', 'display' => 'Respiratory rate', 'unit' => 'breaths/minute', 'ucum' => '/min'],
+        'suhu' => ['code' => '8310-5', 'display' => 'Body temperature', 'unit' => 'C', 'ucum' => 'Cel'],
+        'spo2' => ['code' => '59408-5', 'display' => 'Oxygen saturation in Arterial blood by Pulse oximetry', 'unit' => '%', 'ucum' => '%'],
+        'berat_badan' => ['code' => '29463-7', 'display' => 'Body weight', 'unit' => 'kg', 'ucum' => 'kg'],
+        'tinggi_badan' => ['code' => '8302-2', 'display' => 'Body height', 'unit' => 'cm', 'ucum' => 'cm'],
     ];
 
     /** Referensi kode KFA Kemenkes umum (untuk pilihan cepat di form resep). */
@@ -99,7 +99,20 @@ class SatuSehatSyncService
             return null;
         }
 
-        $payload = $this->buildLocationPayload($poli, (string) $client->organizationId());
+        $orgId = (string) $client->organizationId();
+        $existing = $this->findIdByIdentifier(
+            $client,
+            'Location',
+            "http://sys-ids.kemkes.go.id/location/{$orgId}",
+            $poli->code
+        );
+        if ($existing) {
+            $poli->update(['satusehat_location_id' => $existing]);
+
+            return $existing;
+        }
+
+        $payload = $this->buildLocationPayload($poli, $orgId);
 
         return $this->runLogged($client->clinic->code, 'Location', $poli, null, $payload, function () use ($client, $poli, $payload) {
             $res = $client->post('Location', $payload);
@@ -273,6 +286,18 @@ class SatuSehatSyncService
             return $visit->satusehat_encounter_id;
         }
 
+        $existing = $this->findIdByIdentifier(
+            $client,
+            'Encounter',
+            "http://sys-ids.kemkes.go.id/encounter/{$orgId}",
+            $visit->visit_number
+        );
+        if ($existing) {
+            $visit->update(['satusehat_encounter_id' => $existing]);
+
+            return $existing;
+        }
+
         $payload = $this->buildEncounterPayload($visit, $orgId, 'arrived');
         $id = $this->runLogged($client->clinic->code, 'Encounter', $visit, 'Encounter:arrived', $payload, function () use ($client, $visit, $payload) {
             $res = $client->post('Encounter', $payload);
@@ -415,8 +440,8 @@ class SatuSehatSyncService
             default => 'arrived',
         };
 
-        $start = ($visit->created_at ?? now())->copy()->timezone('Asia/Jakarta')->toIso8601String();
-        $now = now()->timezone('Asia/Jakarta')->toIso8601String();
+        $start = $this->fhirDateTime($visit->created_at);
+        $now = $this->fhirDateTime();
 
         $history = match ($fhirStatus) {
             'in-progress' => [
@@ -460,7 +485,7 @@ class SatuSehatSyncService
             $payload['id'] = $visit->satusehat_encounter_id;
         }
 
-        if ($visit->practitioner?->satusehat_practitioner_id) {
+        if ($practitioner = $this->practitionerRef($visit)) {
             $payload['participant'] = [[
                 'type' => [[
                     'coding' => [[
@@ -469,10 +494,7 @@ class SatuSehatSyncService
                         'display' => 'attender',
                     ]],
                 ]],
-                'individual' => [
-                    'reference' => 'Practitioner/'.$visit->practitioner->satusehat_practitioner_id,
-                    'display' => $visit->practitioner->name,
-                ],
+                'individual' => $practitioner,
             ]];
         }
 
@@ -505,6 +527,9 @@ class SatuSehatSyncService
     {
         $patientRef = 'Patient/'.($visit->patient?->satusehat_ihs_number ?? 'PENDING');
         $encounterRef = 'Encounter/'.($visit->satusehat_encounter_id ?? 'PENDING');
+        $orgId = (string) ($visit->clinic?->satusehat_organization_id ?? '');
+        $recorded = $this->fhirDateTime($visit->doctor_examination['examined_at'] ?? $visit->updated_at);
+        $recorder = $this->practitionerRef($visit);
         $payloads = [];
 
         foreach ($visit->diagnoses as $diag) {
@@ -512,8 +537,12 @@ class SatuSehatSyncService
                 continue;
             }
 
-            $payloads["Condition:{$diag['code']}"] = [
+            $payloads["Condition:{$diag['code']}"] = array_filter([
                 'resourceType' => 'Condition',
+                'identifier' => $orgId === '' ? null : [[
+                    'system' => "http://sys-ids.kemkes.go.id/condition/{$orgId}",
+                    'value' => $visit->visit_number.'-'.$diag['code'],
+                ]],
                 'clinicalStatus' => [
                     'coding' => [[
                         'system' => 'http://terminology.hl7.org/CodeSystem/condition-clinical',
@@ -540,7 +569,9 @@ class SatuSehatSyncService
                     'display' => $visit->patient?->name ?? '-',
                 ],
                 'encounter' => ['reference' => $encounterRef],
-            ];
+                'recordedDate' => $recorded,
+                'recorder' => $recorder,
+            ]);
         }
 
         return $payloads;
@@ -553,9 +584,8 @@ class SatuSehatSyncService
         $vitals = $assessment['vital_signs'] ?? [];
         $patientRef = 'Patient/'.($visit->patient?->satusehat_ihs_number ?? 'PENDING');
         $encounterRef = 'Encounter/'.($visit->satusehat_encounter_id ?? 'PENDING');
-        $effectiveAt = isset($assessment['recorded_at'])
-            ? Carbon::parse($assessment['recorded_at'], 'Asia/Jakarta')->toIso8601String()
-            : ($visit->updated_at ?? now())->copy()->timezone('Asia/Jakarta')->toIso8601String();
+        $effectiveAt = $this->fhirDateTime($assessment['recorded_at'] ?? $visit->updated_at);
+        $performer = $this->practitionerRef($visit);
 
         $payloads = [];
 
@@ -564,7 +594,7 @@ class SatuSehatSyncService
                 continue;
             }
 
-            $payloads["Observation:{$loinc['code']}"] = [
+            $payloads["Observation:{$loinc['code']}"] = array_filter([
                 'resourceType' => 'Observation',
                 'status' => 'final',
                 'category' => [[
@@ -584,13 +614,15 @@ class SatuSehatSyncService
                 'subject' => ['reference' => $patientRef],
                 'encounter' => ['reference' => $encounterRef],
                 'effectiveDateTime' => $effectiveAt,
+                'issued' => $this->fhirInstant($assessment['recorded_at'] ?? $visit->updated_at),
+                'performer' => $performer ? [$performer] : null,
                 'valueQuantity' => [
                     'value' => (float) $vitals[$key],
                     'unit' => $loinc['unit'],
                     'system' => 'http://unitsofmeasure.org',
-                    'code' => $loinc['unit'],
+                    'code' => $loinc['ucum'] ?? $loinc['unit'],
                 ],
-            ];
+            ]);
         }
 
         return $payloads;
@@ -601,9 +633,8 @@ class SatuSehatSyncService
     {
         $patientRef = 'Patient/'.($visit->patient?->satusehat_ihs_number ?? 'PENDING');
         $encounterRef = 'Encounter/'.($visit->satusehat_encounter_id ?? 'PENDING');
-        $at = ($visit->doctor_examination['examined_at'] ?? null)
-            ? Carbon::parse($visit->doctor_examination['examined_at'], 'Asia/Jakarta')->toIso8601String()
-            : now()->timezone('Asia/Jakarta')->toIso8601String();
+        $at = $this->fhirDateTime($visit->doctor_examination['examined_at'] ?? null);
+        $performer = $this->practitionerRef($visit);
         $payloads = [];
 
         foreach ($visit->actions as $i => $action) {
@@ -631,13 +662,8 @@ class SatuSehatSyncService
                 'performedPeriod' => ['start' => $at, 'end' => $at],
             ];
 
-            if ($visit->practitioner?->satusehat_practitioner_id) {
-                $payload['performer'] = [[
-                    'actor' => [
-                        'reference' => 'Practitioner/'.$visit->practitioner->satusehat_practitioner_id,
-                        'display' => $visit->practitioner->name,
-                    ],
-                ]];
+            if ($performer) {
+                $payload['performer'] = [['actor' => $performer]];
             }
 
             if (! empty($action['notes'])) {
@@ -665,6 +691,16 @@ class SatuSehatSyncService
                 'display' => $rx['medicine_name'],
             ]]],
             'status' => 'active',
+            'extension' => [[
+                'url' => 'https://fhir.kemkes.go.id/r4/StructureDefinition/MedicationType',
+                'valueCodeableConcept' => [
+                    'coding' => [[
+                        'system' => 'http://terminology.kemkes.go.id/CodeSystem/medication-type',
+                        'code' => 'NC',
+                        'display' => 'Non-compound',
+                    ]],
+                ],
+            ]],
         ];
     }
 
@@ -698,18 +734,15 @@ class SatuSehatSyncService
                 'display' => $visit->patient?->name ?? '-',
             ],
             'encounter' => ['reference' => 'Encounter/'.($visit->satusehat_encounter_id ?? 'PENDING')],
-            'authoredOn' => now()->timezone('Asia/Jakarta')->toIso8601String(),
+            'authoredOn' => $this->fhirDateTime(),
             'dosageInstruction' => [['text' => $dosageText !== '' ? $dosageText : 'Sesuai petunjuk dokter']],
             'dispenseRequest' => [
                 'quantity' => ['value' => max(1, (int) ($rx['quantity'] ?? 1))],
             ],
         ];
 
-        if ($visit->practitioner?->satusehat_practitioner_id) {
-            $payload['requester'] = [
-                'reference' => 'Practitioner/'.$visit->practitioner->satusehat_practitioner_id,
-                'display' => $visit->practitioner->name,
-            ];
+        if ($requester = $this->practitionerRef($visit)) {
+            $payload['requester'] = $requester;
         }
 
         return $payload;
@@ -717,7 +750,7 @@ class SatuSehatSyncService
 
     public function buildMedicationDispensePayload(Visit $visit, string $orgId, array $rx, string $medicationId, string $requestId): array
     {
-        $handedOver = ($visit->medication_dispensed_at ?? now())->copy()->timezone('Asia/Jakarta')->toIso8601String();
+        $handedOver = $this->fhirDateTime($visit->medication_dispensed_at);
 
         $payload = [
             'resourceType' => 'MedicationDispense',
@@ -745,6 +778,10 @@ class SatuSehatSyncService
 
         if ($visit->poli?->satusehat_location_id) {
             $payload['location'] = ['reference' => 'Location/'.$visit->poli->satusehat_location_id];
+        }
+
+        if ($performer = $this->practitionerRef($visit)) {
+            $payload['performer'] = [['actor' => $performer]];
         }
 
         return $payload;
@@ -865,6 +902,51 @@ class SatuSehatSyncService
             'status' => 'pending',
             ...$attrs,
         ]);
+    }
+
+    private function practitionerRef(Visit $visit): ?array
+    {
+        $practitioner = $visit->resolvePractitioner();
+        if (! $practitioner?->satusehat_practitioner_id) {
+            return null;
+        }
+
+        return [
+            'reference' => 'Practitioner/'.$practitioner->satusehat_practitioner_id,
+            'display' => $practitioner->name,
+        ];
+    }
+
+    private function findIdByIdentifier(SatusehatClient $client, string $resource, string $system, string $value): ?string
+    {
+        try {
+            $res = $client->get($resource, ['identifier' => $system.'|'.$value]);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        if (($res['resourceType'] ?? null) !== 'Bundle') {
+            return null;
+        }
+
+        $id = $res['entry'][0]['resource']['id'] ?? null;
+
+        return $id ? (string) $id : null;
+    }
+
+    /** SATUSEHAT meminta dateTime dalam UTC +00:00. */
+    private function fhirDateTime(\DateTimeInterface|string|null $value = null): string
+    {
+        $dt = $value ? Carbon::parse($value) : now();
+
+        return $dt->copy()->utc()->format('Y-m-d\TH:i:sP');
+    }
+
+    private function fhirInstant(\DateTimeInterface|string|null $value = null): string
+    {
+        $dt = $value ? Carbon::parse($value) : now();
+
+        return $dt->copy()->utc()->format('Y-m-d\TH:i:s.000P');
     }
 
     private function requireId(array $response, string $resourceType): string

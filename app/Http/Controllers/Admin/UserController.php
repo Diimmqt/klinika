@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreUserRequest;
 use App\Http\Requests\UpdateUserRequest;
@@ -50,13 +49,30 @@ class UserController extends Controller
     }
 
     /**
-     * Cegah Admin Klinik melihat atau memodifikasi akun milik klinik lain.
+     * Cegah Admin Klinik melihat atau memodifikasi akun milik klinik lain atau Super Admin.
      */
     private function authorizeClinicAccess(User $target): void
     {
         $authUser = auth()->user();
-        if (! $authUser->hasRole('super_admin') && $target->clinicCode() !== $authUser->clinicCode()) {
-            abort(403, 'Anda tidak memiliki akses untuk mengelola akun dari klinik lain.');
+        if (! $authUser->hasRole('super_admin')) {
+            if ($target->clinicCode() !== $authUser->clinicCode() || $target->hasRole('super_admin')) {
+                abort(403, 'Anda tidak memiliki akses untuk mengelola akun ini.');
+            }
+        }
+    }
+
+    /**
+     * Pastikan setiap klinik maksimal hanya memiliki 1 akun Admin Klinik.
+     */
+    private function ensureSingleAdminKlinik(string $klinikId, ?int $ignoreUserId = null): void
+    {
+        $exists = User::role('admin_klinik')
+            ->where('klinik_id', $klinikId)
+            ->when($ignoreUserId, fn ($q) => $q->where('id', '!=', $ignoreUserId))
+            ->exists();
+
+        if ($exists) {
+            throw new \RuntimeException("Klinik {$klinikId} sudah memiliki 1 akun Admin Klinik.");
         }
     }
 
@@ -128,34 +144,47 @@ class UserController extends Controller
     public function create(): View
     {
         $authUser = auth()->user();
+        $isSuperAdmin = $authUser->hasRole('super_admin');
         $roles = Role::orderBy('name')
-            ->when(! $authUser->hasRole('super_admin'), fn ($q) => $q->where('name', '!=', 'super_admin'))
+            ->when($isSuperAdmin, fn ($q) => $q->where('name', 'admin_klinik'))
+            ->when(! $isSuperAdmin, fn ($q) => $q->whereNotIn('name', ['super_admin', 'admin_klinik']))
             ->get();
         $selectedKlinikId = User::activeClinicCode();
+        $clinicsWithAdmin = $isSuperAdmin
+            ? User::role('admin_klinik')->get(['id', 'name', 'email', 'klinik_id'])->keyBy(fn (User $u) => $u->clinicCode())
+            : collect();
 
-        return view('admin.users.create', compact('roles', 'selectedKlinikId'));
+        return view('admin.users.create', compact('roles', 'selectedKlinikId', 'clinicsWithAdmin'));
     }
 
     public function store(StoreUserRequest $request): RedirectResponse
     {
         try {
             $authUser = auth()->user();
-            $targetKlinikId = $authUser->hasRole('super_admin')
+            $isSuperAdmin = $authUser->hasRole('super_admin');
+            $rolesInput = array_values(array_unique($request->input('roles', [])));
+
+            if ($isSuperAdmin && $rolesInput !== ['admin_klinik']) {
+                abort(403, 'Super Admin hanya dapat membuat akun Admin Klinik.');
+            }
+
+            if (! $isSuperAdmin && array_intersect($rolesInput, ['super_admin', 'admin_klinik']) !== []) {
+                abort(403, 'Admin Klinik hanya dapat membuat akun staf klinik.');
+            }
+
+            $targetKlinikId = $isSuperAdmin
                 ? ($request->input('klinik_id') ?: User::activeClinicCode())
                 : $authUser->clinicCode();
 
-            if (! $authUser->hasRole('super_admin') && in_array('super_admin', $request->input('roles', []), true)) {
-                abort(403, 'Admin Klinik tidak dapat menetapkan role Super Admin.');
-            }
-
-            $initialPassword = $request->filled('password')
-                ? $request->input('password')
-                : Str::password(10, letters: true, numbers: true, symbols: false);
-
+            $initialPassword = Str::password(10, letters: true, numbers: true, symbols: false);
             $expiresAt = now()->addDay();
             $roleLabel = '';
 
-            $user = DB::transaction(function () use ($request, $initialPassword, $targetKlinikId, $expiresAt, &$roleLabel) {
+            $user = DB::transaction(function () use ($request, $rolesInput, $initialPassword, $targetKlinikId, $expiresAt, &$roleLabel) {
+                if (in_array('admin_klinik', $rolesInput, true)) {
+                    $this->ensureSingleAdminKlinik($targetKlinikId);
+                }
+
                 $user = User::create([
                     'name' => $request->input('name'),
                     'email' => $request->input('email'),
@@ -165,7 +194,7 @@ class UserController extends Controller
                     'activated_at' => null,
                     'password_changed_at' => null,
                 ]);
-                $user->syncRoles($request->input('roles', []));
+                $user->syncRoles($rolesInput);
                 $user->load('roles');
                 Practitioner::syncFromUser($user);
 
@@ -217,10 +246,22 @@ class UserController extends Controller
     {
         $this->authorizeClinicAccess($user);
         $authUser = auth()->user();
-        $roles = Role::orderBy('name')
-            ->when(! $authUser->hasRole('super_admin'), fn ($q) => $q->where('name', '!=', 'super_admin'))
-            ->get();
+        $isSuperAdmin = $authUser->hasRole('super_admin');
         $user->load('roles');
+
+        if ($isSuperAdmin) {
+            if ($user->hasRole('super_admin')) {
+                $roles = Role::where('name', 'super_admin')->get();
+            } elseif ($user->hasRole('admin_klinik')) {
+                $roles = Role::where('name', 'admin_klinik')->get();
+            } else {
+                $roles = Role::whereNotIn('name', ['super_admin', 'admin_klinik'])->orderBy('name')->get();
+            }
+        } else {
+            $roles = $user->hasRole('admin_klinik') && $user->id === $authUser->id
+                ? Role::where('name', 'admin_klinik')->get()
+                : Role::whereNotIn('name', ['super_admin', 'admin_klinik'])->orderBy('name')->get();
+        }
 
         return view('admin.users.edit', compact('user', 'roles'));
     }
@@ -231,39 +272,64 @@ class UserController extends Controller
 
         try {
             $authUser = auth()->user();
-            if (! $authUser->hasRole('super_admin') && in_array('super_admin', $request->input('roles', []), true)) {
-                abort(403, 'Admin Klinik tidak dapat menetapkan role Super Admin.');
+            $isSuperAdmin = $authUser->hasRole('super_admin');
+
+            if ($isSuperAdmin && $user->is_active && ! $request->boolean('is_active')) {
+                abort(403, 'Super Admin tidak dapat menonaktifkan akun.');
             }
 
-            DB::transaction(function () use ($request, $user, $authUser) {
-                $data = $request->safe()->except(['roles', 'password', 'password_confirmation', 'audit_note', 'klinik_id']);
-                $data['is_active'] = $request->boolean('is_active');
+            $requestedRoles = $request->has('roles')
+                ? array_values(array_unique($request->input('roles', [])))
+                : null;
 
-                if ($authUser->hasRole('super_admin') && $request->filled('klinik_id')) {
-                    $data['klinik_id'] = $request->input('klinik_id');
+            if ($requestedRoles !== null) {
+                if (! $isSuperAdmin) {
+                    $allowedSelf = $user->id === $authUser->id && $user->hasRole('admin_klinik') && $requestedRoles === ['admin_klinik'];
+                    if (! $allowedSelf && array_intersect($requestedRoles, ['super_admin', 'admin_klinik']) !== []) {
+                        abort(403, 'Admin Klinik hanya dapat menetapkan role staf klinik.');
+                    }
+                } else {
+                    if (! $user->hasRole('super_admin') && in_array('super_admin', $requestedRoles, true)) {
+                        abort(403, 'Tidak dapat menetapkan role Super Admin.');
+                    }
+                    if ($user->hasRole('super_admin') && ! in_array('super_admin', $requestedRoles, true)) {
+                        abort(403, 'Role Super Admin tidak dapat dicabut.');
+                    }
+                }
+            }
+
+            DB::transaction(function () use ($request, $user, $authUser, $isSuperAdmin, $requestedRoles) {
+                $data = $request->safe()->except(['roles', 'audit_note', 'klinik_id', 'is_active']);
+                $data['is_active'] = $isSuperAdmin ? $user->is_active : $request->boolean('is_active');
+
+                $targetKlinikId = ($isSuperAdmin && $request->filled('klinik_id'))
+                    ? (string) $request->input('klinik_id')
+                    : $user->clinicCode();
+
+                if ($isSuperAdmin && $request->filled('klinik_id')) {
+                    $data['klinik_id'] = $targetKlinikId;
                 }
 
-                if ($data['is_active'] && is_null($user->activated_at)) {
-                    $data['activated_at'] = now();
-                } elseif (! $data['is_active'] && $user->is_active && is_null($user->activated_at)) {
-                    $data['activated_at'] = $user->created_at;
-                }
+                if (! $isSuperAdmin) {
+                    if (! $data['is_active'] && $user->id === $authUser->id) {
+                        throw new \RuntimeException('Anda tidak dapat menonaktifkan akun Anda sendiri.');
+                    }
 
-                if ($request->filled('password')) {
-                    $data['password'] = $request->input('password');
-                    $data['password_changed_at'] = null;
-                }
-
-                if (! $data['is_active'] && $user->hasRole('super_admin')) {
-                    $activeSuperAdmins = User::role('super_admin')->where('is_active', true)->where('id', '!=', $user->id)->count();
-                    if ($activeSuperAdmins === 0) {
-                        throw new \RuntimeException('Tidak dapat menonaktifkan satu-satunya Super Admin aktif.');
+                    if ($data['is_active'] && is_null($user->activated_at)) {
+                        $data['activated_at'] = now();
+                    } elseif (! $data['is_active'] && $user->is_active && is_null($user->activated_at)) {
+                        $data['activated_at'] = $user->created_at;
                     }
                 }
 
+                $finalRoles = $requestedRoles ?? $user->roles->pluck('name')->all();
+                if (in_array('admin_klinik', $finalRoles, true)) {
+                    $this->ensureSingleAdminKlinik($targetKlinikId, $user->id);
+                }
+
                 $user->update($data);
-                if ($request->has('roles')) {
-                    $user->syncRoles($request->input('roles', []));
+                if ($requestedRoles !== null) {
+                    $user->syncRoles($requestedRoles);
                 }
                 $user->load('roles');
                 Practitioner::syncFromUser($user);
@@ -283,11 +349,14 @@ class UserController extends Controller
 
     public function deactivate(User $user): View
     {
+        if (auth()->user()?->hasRole('super_admin')) {
+            abort(403, 'Super Admin tidak dapat menonaktifkan akun.');
+        }
+
         $this->authorizeClinicAccess($user);
         $user->load('roles');
 
-        $activeSuperAdminCount = User::role('super_admin')->where('is_active', true)->count();
-        $isLastSuperAdmin = $user->hasRole('super_admin') && $activeSuperAdminCount <= 1;
+        $isLastSuperAdmin = false;
         $isSelf = $user->id === auth()->id();
 
         return view('admin.users.deactivate', compact('user', 'isLastSuperAdmin', 'isSelf'));
@@ -295,6 +364,10 @@ class UserController extends Controller
 
     public function activate(User $user): RedirectResponse
     {
+        if (auth()->user()?->hasRole('super_admin')) {
+            abort(403, 'Super Admin tidak dapat mengubah status aktivasi akun.');
+        }
+
         $this->authorizeClinicAccess($user);
 
         $user->update([
@@ -309,47 +382,17 @@ class UserController extends Controller
             ->with('success', "User '{$user->name}' berhasil diaktifkan kembali.");
     }
 
-    public function showResetPassword(User $user): View
-    {
-        $this->authorizeClinicAccess($user);
-        $user->load('roles');
-
-        return view('admin.users.reset-password', compact('user'));
-    }
-
-    public function sendResetPassword(Request $request, User $user): RedirectResponse
-    {
-        $this->authorizeClinicAccess($user);
-
-        $request->validate([
-            'verified_identity' => ['accepted'],
-        ]);
-
-        $result = PasswordResetController::sendResetLink($user);
-        if (! $result['ok']) {
-            return back()->with('error', $result['message']);
-        }
-
-        return back()
-            ->with('reset_sent', true)
-            ->with('sent_at', now())
-            ->with('success', $result['message']);
-    }
-
     public function destroy(User $user): RedirectResponse
     {
+        if (auth()->user()?->hasRole('super_admin')) {
+            abort(403, 'Super Admin tidak dapat menghapus atau menonaktifkan akun.');
+        }
+
         $this->authorizeClinicAccess($user);
 
         try {
             if ($user->id === auth()->id()) {
                 return back()->with('error', 'Anda tidak dapat menonaktifkan akun Anda sendiri.');
-            }
-
-            if ($user->hasRole('super_admin')) {
-                $activeSuperAdmins = User::role('super_admin')->where('is_active', true)->where('id', '!=', $user->id)->count();
-                if ($activeSuperAdmins === 0) {
-                    return back()->with('error', 'Tidak dapat menonaktifkan satu-satunya Super Admin aktif.');
-                }
             }
 
             $name = $user->name;

@@ -16,6 +16,10 @@
 @endsection
 
 @section('content')
+@php
+    $isSuperAdmin = auth()->user()?->hasRole('super_admin');
+    $lockStatus = $isSuperAdmin || ($user->id === auth()->id());
+@endphp
 <div class="space-y-5">
 
     {{-- Page heading --}}
@@ -35,7 +39,7 @@
         <div class="text-xs" style="color:var(--klinika-primary)">
             <p class="font-bold">Perubahan penting</p>
             <p class="mt-0.5">
-                Ubah role, status, atau reset password akan meminta konfirmasi sebelum disimpan.
+                Perubahan role atau status akan meminta konfirmasi sebelum disimpan. Kata sandi hanya dapat diubah oleh pemilik akun melalui Pengaturan akun.
             </p>
         </div>
     </div>
@@ -127,11 +131,23 @@
                             <label for="status_select" class="block text-xs font-semibold mb-1" style="color:var(--klinika-text)">
                                 Status akun <span class="text-rose-500">*</span>
                             </label>
-                            <select id="status_select" name="is_active" required
-                                    class="w-full px-3 py-2 rounded-lg border klinika-border text-xs bg-white focus:outline-none" style="color:var(--klinika-text)">
-                                <option value="1" {{ old('is_active', $user->is_active) ? 'selected' : '' }}>Aktif</option>
-                                <option value="0" {{ !old('is_active', $user->is_active) ? 'selected' : '' }}>Nonaktif</option>
-                            </select>
+                            @if($lockStatus)
+                                <input type="hidden" name="is_active" value="{{ $user->is_active ? '1' : '0' }}">
+                                <select id="status_select" disabled
+                                        class="w-full px-3 py-2 rounded-lg border klinika-border text-xs bg-slate-100 klinika-muted cursor-not-allowed">
+                                    <option value="1" {{ $user->is_active ? 'selected' : '' }}>Aktif</option>
+                                    <option value="0" {{ !$user->is_active ? 'selected' : '' }}>Nonaktif</option>
+                                </select>
+                                <p class="text-[11px] klinika-muted mt-1">
+                                    {{ $isSuperAdmin ? 'Super Admin tidak dapat menonaktifkan akun.' : 'Anda tidak dapat menonaktifkan akun sendiri.' }}
+                                </p>
+                            @else
+                                <select id="status_select" name="is_active" required
+                                        class="w-full px-3 py-2 rounded-lg border klinika-border text-xs bg-white focus:outline-none" style="color:var(--klinika-text)">
+                                    <option value="1" {{ old('is_active', $user->is_active) ? 'selected' : '' }}>Aktif</option>
+                                    <option value="0" {{ !old('is_active', $user->is_active) ? 'selected' : '' }}>Nonaktif</option>
+                                </select>
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -151,33 +167,6 @@
                             Dicatat bersama pelaku, waktu, dan nilai sebelum-sesudah.
                         </p>
                     </div>
-                </div>
-
-                {{-- Card 4: Reset password (opsional) --}}
-                <div class="klinika-card p-5 space-y-3">
-                    <h3 class="font-semibold text-sm" style="color:var(--klinika-text)">Reset password (opsional)</h3>
-
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label for="password" class="block text-xs font-semibold mb-1" style="color:var(--klinika-text)">
-                                Kata sandi baru
-                            </label>
-                            <input type="password" id="password" name="password" autocomplete="new-password"
-                                   placeholder="Kosongkan jika tidak diubah"
-                                   class="w-full px-3 py-2 rounded-lg border klinika-border text-xs bg-white focus:outline-none" style="color:var(--klinika-text)">
-                        </div>
-                        <div>
-                            <label for="password_confirmation" class="block text-xs font-semibold mb-1" style="color:var(--klinika-text)">
-                                Konfirmasi kata sandi baru
-                            </label>
-                            <input type="password" id="password_confirmation" name="password_confirmation" autocomplete="new-password"
-                                   placeholder="Ulangi kata sandi baru"
-                                   class="w-full px-3 py-2 rounded-lg border klinika-border text-xs bg-white focus:outline-none" style="color:var(--klinika-text)">
-                        </div>
-                    </div>
-                    <p class="text-[11px] klinika-muted">
-                        Kosongkan untuk mempertahankan password saat ini.
-                    </p>
                 </div>
 
             </div>{{-- end left --}}
@@ -231,7 +220,7 @@
                         </li>
                         <li class="flex items-center gap-2">
                             <span class="text-emerald-600 font-bold">&check;</span>
-                            <span>Konfirmasi kata sandi harus sesuai</span>
+                            <span>Kata sandi hanya dapat diubah pemilik akun</span>
                         </li>
                         <li class="flex items-center gap-2">
                             <span class="text-emerald-600 font-bold">&check;</span>
@@ -360,8 +349,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (btnSubmit) {
         btnSubmit.addEventListener('click', function () {
-            // If status is changed to nonaktif (0), show custom modal
-            if (statusSelect && statusSelect.value === '0') {
+            // If status is changed to nonaktif (0) and status is editable, show custom modal
+            if (statusSelect && !statusSelect.disabled && statusSelect.value === '0') {
                 modalDeactivate.classList.remove('hidden');
             } else {
                 form.submit();

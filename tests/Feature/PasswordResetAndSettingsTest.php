@@ -179,29 +179,14 @@ class PasswordResetAndSettingsTest extends TestCase
             ->assertSessionHas('success');
         Notification::assertSentToTimes($activeUser, ResetPassword::class, 1);
 
-        // Admin reset endpoint
+        // Admin tidak memiliki endpoint reset kata sandi untuk akun karyawan lain
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('admin.users.reset-password'));
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('admin.users.send-reset-password'));
+
         $superAdmin = User::where('email', 'superadmin@klinika.id')->firstOrFail();
 
         $this->actingAs($superAdmin)
-            ->post(route('admin.users.send-reset-password', $pendingUser), ['verified_identity' => '1'])
-            ->assertSessionHas('error');
-        Notification::assertNothingSentTo($pendingUser);
-
-        $this->actingAs($superAdmin)
-            ->post(route('admin.users.send-reset-password', $activeUser), ['verified_identity' => '1'])
-            ->assertSessionHas('error');
-
-        $anotherActive = User::factory()->create([
-            'email' => 'apoteker.aktif@klinika.id',
-            'is_active' => true,
-            'activated_at' => now(),
-        ]);
-        $anotherActive->assignRole('apoteker');
-
-        $this->actingAs($superAdmin)
-            ->post(route('admin.users.send-reset-password', $anotherActive), ['verified_identity' => '1'])
-            ->assertSessionHas('reset_sent', true)
-            ->assertSessionHas('success');
-        Notification::assertSentToTimes($anotherActive, ResetPassword::class, 1);
+            ->post('/admin/users/'.$activeUser->id.'/reset-password', ['verified_identity' => '1'])
+            ->assertStatus(404);
     }
 }

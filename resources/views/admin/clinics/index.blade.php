@@ -103,12 +103,19 @@
                                 </td>
 
                                 <td class="py-3.5 px-4 align-top text-right">
-                                    <form method="POST" action="{{ route('admin.clinics.manage', $c) }}" class="inline">
-                                        @csrf
-                                        <button type="submit" class="font-semibold hover:underline cursor-pointer" style="color:var(--klinika-primary)">
-                                            + Buat Admin Klinik &rarr;
-                                        </button>
-                                    </form>
+                                    @php $clinicAdmin = ($adminKlinikByClinic ?? collect())->get($c->code); @endphp
+                                    @if($clinicAdmin)
+                                        <a href="{{ route('admin.users.show', $clinicAdmin) }}" class="font-semibold hover:underline" style="color:var(--klinika-primary)">
+                                            Admin: {{ $clinicAdmin->name }} &rarr;
+                                        </a>
+                                    @else
+                                        <form method="POST" action="{{ route('admin.clinics.manage', $c) }}" class="inline">
+                                            @csrf
+                                            <button type="submit" class="font-semibold hover:underline cursor-pointer" style="color:var(--klinika-primary)">
+                                                + Buat Admin Klinik &rarr;
+                                            </button>
+                                        </form>
+                                    @endif
                                 </td>
                             </tr>
                         @endforeach

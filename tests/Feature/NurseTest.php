@@ -8,6 +8,7 @@ use App\Models\Queue;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class NurseTest extends TestCase
@@ -29,6 +30,8 @@ class NurseTest extends TestCase
             'email' => 'perawat@klinika.id',
             'password' => bcrypt('password'),
         ]);
+        Role::firstOrCreate(['name' => 'perawat', 'guard_name' => 'web']);
+        $this->user->assignRole('perawat');
 
         $this->poli = Poli::create([
             'code' => 'POLI-UMUM',
@@ -168,6 +171,40 @@ class NurseTest extends TestCase
         $this->assertEquals('Batuk dan radang tenggorokan', $assessment['keluhan_utama']);
         $this->assertEquals(118, $assessment['vital_signs']['sistolik']);
         $this->assertEquals('selesai', $this->queue->status);
+        $this->assertEquals('in_progress', $this->visit->status);
+
+        // Pasien masih tampil di antrean dokter & simpan ulang perawat tidak menghapus pemeriksaan dokter
+        $dokterRole = Role::firstOrCreate(['name' => 'dokter', 'guard_name' => 'web']);
+        $dokter = User::factory()->create(['is_active' => true]);
+        $dokter->assignRole($dokterRole);
+
+        $this->actingAs($dokter)->get(route('dokter.index'))
+            ->assertOk()
+            ->assertSee($this->patient->name);
+
+        $this->actingAs($dokter)->post(route('dokter.examination.store', $this->queue), [
+            'action' => 'submit',
+            'subjective' => 'Batuk',
+            'objective' => 'Faring merah',
+            'assessment' => 'ISPA',
+            'plan' => 'Istirahat',
+            'diagnosis_code' => ['J06.9'],
+            'diagnosis_name' => ['ISPA'],
+        ])->assertRedirect(route('dokter.index'));
+
+        $this->actingAs($this->user)->post(route('perawat.examination.store', $this->queue), $payload)
+            ->assertRedirect(route('perawat.index'));
+        $this->assertCount(1, $this->visit->fresh()->diagnoses);
+    }
+
+    public function test_non_nurse_cannot_access_nurse_routes(): void
+    {
+        $kasirRole = Role::firstOrCreate(['name' => 'kasir', 'guard_name' => 'web']);
+        $kasir = User::factory()->create(['is_active' => true]);
+        $kasir->assignRole($kasirRole);
+
+        $this->actingAs($kasir)->get(route('perawat.index'))->assertForbidden();
+        $this->actingAs($kasir)->post(route('perawat.examination.store', $this->queue), [])->assertForbidden();
     }
 
     public function test_submitting_examination_validates_required_vital_signs(): void

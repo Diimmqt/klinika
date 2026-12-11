@@ -24,15 +24,7 @@ class StoreUserRequest extends FormRequest
             'klinik_id' => ['nullable', 'string', Rule::in(array_keys(User::clinicOptions()))],
             'roles' => ['required', 'array', 'min:1'],
             'roles.*' => ['string', 'exists:roles,name'],
-            'password' => ['nullable', 'string', 'min:8', 'confirmed'],
             'send_invitation' => ['nullable', 'boolean'],
-        ];
-    }
-
-    public function messages(): array
-    {
-        return [
-            'password.confirmed' => 'Kata sandi awal dan konfirmasi tidak cocok.',
         ];
     }
 

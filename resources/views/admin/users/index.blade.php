@@ -33,7 +33,7 @@
         </div>
         <a href="{{ route('admin.users.create') }}"
            class="px-4 py-2.5 rounded-md text-white text-sm font-medium klinika-primary hover:opacity-90 transition-opacity shrink-0 text-center">
-            + Tambah pengguna
+            {{ auth()->user()?->hasRole('super_admin') ? '+ Tambah Admin Klinik' : '+ Tambah pengguna' }}
         </a>
     </div>
 
@@ -229,7 +229,7 @@
                                        style="color:var(--klinika-primary)">
                                         Edit
                                     </a>
-                                    @if(!$isSuper)
+                                    @if(!$isSuper && !auth()->user()?->hasRole('super_admin') && $u->id !== auth()->id())
                                         @if($u->is_active)
                                             <a href="{{ route('admin.users.deactivate', $u) }}"
                                                class="font-medium hover:underline"

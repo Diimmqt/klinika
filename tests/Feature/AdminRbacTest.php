@@ -33,9 +33,45 @@ class AdminRbacTest extends TestCase
         $this->get(route('admin.permissions.index'))->assertOk()->assertSee('Kelola Permission');
     }
 
-    public function test_can_create_user_with_role_via_invitation(): void
+    public function test_can_create_admin_klinik_once_per_clinic_and_admin_creates_staff_via_invitation(): void
     {
         Mail::fake();
+
+        // Super Admin tidak boleh membuat role staf secara langsung
+        $this->post(route('admin.users.store'), [
+            'name' => 'Dokter Langsung',
+            'email' => 'dokter.langsung@klinika.id',
+            'klinik_id' => 'KSS-01',
+            'roles' => ['dokter'],
+            'send_invitation' => '1',
+        ])->assertForbidden();
+
+        // Super Admin membuat 1 Admin Klinik untuk KSS-01
+        $this->post(route('admin.users.store'), [
+            'name' => 'Admin KSS',
+            'email' => 'admin.kss@klinika.id',
+            'klinik_id' => 'KSS-01',
+            'roles' => ['admin_klinik'],
+            'send_invitation' => '1',
+        ])->assertRedirect(route('admin.users.create'));
+
+        $adminKlinik = User::where('email', 'admin.kss@klinika.id')->firstOrFail();
+        $this->assertTrue($adminKlinik->hasRole('admin_klinik'));
+        $this->assertEquals('KSS-01', $adminKlinik->klinik_id);
+
+        // Super Admin tidak boleh membuat Admin Klinik kedua di klinik yang sama
+        $this->post(route('admin.users.store'), [
+            'name' => 'Admin KSS Kedua',
+            'email' => 'admin.kss2@klinika.id',
+            'klinik_id' => 'KSS-01',
+            'roles' => ['admin_klinik'],
+            'send_invitation' => '1',
+        ])->assertSessionHas('error');
+        $this->assertDatabaseMissing('users', ['email' => 'admin.kss2@klinika.id']);
+
+        // Aktifkan Admin Klinik lalu login sebagai Admin Klinik untuk membuat akun staf
+        $adminKlinik->update(['is_active' => true, 'activated_at' => now()]);
+        $this->actingAs($adminKlinik);
 
         $response = $this->post(route('admin.users.store'), [
             'name' => 'Petugas Baru',
@@ -58,10 +94,12 @@ class AdminRbacTest extends TestCase
 
         $capturedMail = null;
         Mail::assertSent(AccountActivationMail::class, function (AccountActivationMail $mail) use (&$capturedMail) {
+            if (! $mail->hasTo('petugas@klinika.id')) {
+                return false;
+            }
             $capturedMail = $mail;
 
-            return $mail->hasTo('petugas@klinika.id')
-                && $mail->user->name === 'Petugas Baru'
+            return $mail->user->name === 'Petugas Baru'
                 && $mail->roleLabel === 'Pendaftaran'
                 && strlen($mail->initialPassword) >= 8;
         });
@@ -108,16 +146,14 @@ class AdminRbacTest extends TestCase
     {
         Mail::fake();
 
-        // Buat & aktifkan akun di Klinik A (KSS-01)
-        $this->post(route('admin.users.store'), [
+        $userKlinikA = User::factory()->create([
             'name' => 'Dokter Klinik A',
             'email' => 'dokter.a@klinika.id',
             'klinik_id' => 'KSS-01',
-            'roles' => ['dokter'],
-        ])->assertRedirect(route('admin.users.create'));
-
-        $userKlinikA = User::where('email', 'dokter.a@klinika.id')->firstOrFail();
-        $userKlinikA->update(['is_active' => true, 'activated_at' => now()]);
+            'is_active' => true,
+            'activated_at' => now(),
+        ]);
+        $userKlinikA->assignRole('dokter');
 
         // Saat Super Admin beralih mengelola Klinik B (KBS-02), akun Klinik A TIDAK muncul di Klinik B
         $this->post(route('admin.switch-clinic'), ['klinik_id' => 'KBS-02'])->assertRedirect();
@@ -158,7 +194,7 @@ class AdminRbacTest extends TestCase
         $this->assertEquals('KBS-02', User::where('email', 'perawat.b@klinika.id')->value('klinik_id'));
     }
 
-    public function test_can_render_edit_user_page_with_password_reset_option(): void
+    public function test_can_render_edit_user_page_without_password_reset_option(): void
     {
         $user = User::factory()->create(['name' => 'Sinta Rahma', 'email' => 'sinta@klinika.test']);
         $user->assignRole('pendaftaran');
@@ -167,16 +203,22 @@ class AdminRbacTest extends TestCase
             ->assertOk()
             ->assertSee('Edit akun pengguna')
             ->assertSee('Sinta Rahma')
-            ->assertSee('Reset password (opsional)')
-            ->assertSee('Kata sandi baru')
-            ->assertSee('Konfirmasi kata sandi baru')
+            ->assertSee('Kata sandi hanya dapat diubah pemilik akun')
             ->assertSee('Batas perubahan akses')
-            ->assertSee('Validasi sebelum simpan');
+            ->assertSee('Validasi sebelum simpan')
+            ->assertDontSee('Reset password (opsional)')
+            ->assertDontSee('name="password"', false)
+            ->assertDontSee('name="password_confirmation"', false);
     }
 
-    public function test_can_update_user_and_reset_password(): void
+    public function test_update_user_updates_profile_but_cannot_change_password(): void
     {
-        $user = User::factory()->create(['name' => 'Sinta Rahma', 'email' => 'sinta@klinika.test']);
+        $user = User::factory()->create([
+            'name' => 'Sinta Rahma',
+            'email' => 'sinta@klinika.test',
+            'password' => 'OriginalPass123!',
+            'is_active' => true,
+        ]);
         $user->assignRole('pendaftaran');
 
         $res = $this->put(route('admin.users.update', $user), [
@@ -184,9 +226,9 @@ class AdminRbacTest extends TestCase
             'email' => 'sinta.updated@klinika.test',
             'roles' => ['pendaftaran'],
             'is_active' => '1',
-            'audit_note' => 'Perbarui informasi akun dan ganti password.',
-            'password' => 'NewSecretPassword123!',
-            'password_confirmation' => 'NewSecretPassword123!',
+            'audit_note' => 'Perbarui informasi akun.',
+            'password' => 'HijackedPassword123!',
+            'password_confirmation' => 'HijackedPassword123!',
         ]);
 
         $res->assertRedirect(route('admin.users.show', $user));
@@ -194,23 +236,8 @@ class AdminRbacTest extends TestCase
 
         $this->assertEquals('Sinta Rahma Updated', $user->name);
         $this->assertEquals('sinta.updated@klinika.test', $user->email);
-        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('NewSecretPassword123!', $user->password));
-    }
-
-    public function test_update_user_fails_if_password_confirmation_mismatches(): void
-    {
-        $user = User::factory()->create(['name' => 'Sinta Rahma', 'email' => 'sinta@klinika.test']);
-        $user->assignRole('pendaftaran');
-
-        $res = $this->put(route('admin.users.update', $user), [
-            'name' => 'Sinta Rahma',
-            'email' => 'sinta@klinika.test',
-            'roles' => ['pendaftaran'],
-            'password' => 'NewSecretPassword123!',
-            'password_confirmation' => 'DifferentPassword123!',
-        ]);
-
-        $res->assertSessionHasErrors(['password']);
+        $this->assertTrue(Hash::check('OriginalPass123!', $user->password));
+        $this->assertFalse(Hash::check('HijackedPassword123!', $user->password));
     }
 
     public function test_user_validation_fails_without_required_fields(): void
@@ -272,15 +299,36 @@ class AdminRbacTest extends TestCase
         $this->assertEquals('Lihat log audit', $permission->fresh()->description);
     }
 
-    public function test_cannot_deactivate_last_active_super_admin(): void
+    public function test_super_admin_cannot_delete_or_deactivate_accounts_while_admin_klinik_can_deactivate_staff(): void
     {
-        $super = User::where('email', 'superadmin@klinika.id')->first();
-        $this->assertNotNull($super);
+        $super = User::where('email', 'superadmin@klinika.id')->firstOrFail();
+        $staff = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true, 'activated_at' => now()]);
+        $staff->assignRole('dokter');
 
-        $this->delete(route('admin.users.destroy', $super))
-            ->assertSessionHas('error');
+        $this->delete(route('admin.users.destroy', $super))->assertForbidden();
+        $this->delete(route('admin.users.destroy', $staff))->assertForbidden();
+        $this->get(route('admin.users.deactivate', $staff))->assertForbidden();
+        $this->post(route('admin.users.activate', $staff))->assertForbidden();
+        $this->put(route('admin.users.update', $staff), [
+            'name' => $staff->name,
+            'email' => $staff->email,
+            'roles' => ['dokter'],
+            'is_active' => '0',
+        ])->assertForbidden();
 
         $this->assertTrue($super->fresh()->is_active);
+        $this->assertTrue($staff->fresh()->is_active);
+
+        $adminKlinik = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true, 'activated_at' => now()]);
+        $adminKlinik->assignRole('admin_klinik');
+
+        $this->actingAs($adminKlinik);
+        $this->delete(route('admin.users.destroy', $super))->assertForbidden();
+        $this->delete(route('admin.users.destroy', $staff))
+            ->assertRedirect(route('admin.users.index'))
+            ->assertSessionHas('success');
+
+        $this->assertFalse($staff->fresh()->is_active);
     }
 
     public function test_seeded_super_admin_has_full_role(): void
