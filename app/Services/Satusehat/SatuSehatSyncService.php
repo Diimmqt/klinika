@@ -100,21 +100,21 @@ class SatuSehatSyncService
         }
 
         $orgId = (string) $client->organizationId();
-        $existing = $this->findIdByIdentifier(
-            $client,
-            'Location',
-            "http://sys-ids.kemkes.go.id/location/{$orgId}",
-            $poli->code
-        );
-        if ($existing) {
-            $poli->update(['satusehat_location_id' => $existing]);
-
-            return $existing;
-        }
-
         $payload = $this->buildLocationPayload($poli, $orgId);
 
-        return $this->runLogged($client->clinic->code, 'Location', $poli, null, $payload, function () use ($client, $poli, $payload) {
+        return $this->runLogged($client->clinic->code, 'Location', $poli, null, $payload, function () use ($client, $poli, $orgId, $payload) {
+            $existing = $this->findIdByIdentifier(
+                $client,
+                'Location',
+                "http://sys-ids.kemkes.go.id/location/{$orgId}",
+                $poli->code
+            );
+            if ($existing) {
+                $poli->update(['satusehat_location_id' => $existing]);
+
+                return [$existing, ['resourceType' => 'Location', 'id' => $existing, '_deduplicated' => true]];
+            }
+
             $res = $client->post('Location', $payload);
             $id = $this->requireId($res, 'Location');
             $poli->update(['satusehat_location_id' => $id]);
@@ -286,20 +286,20 @@ class SatuSehatSyncService
             return $visit->satusehat_encounter_id;
         }
 
-        $existing = $this->findIdByIdentifier(
-            $client,
-            'Encounter',
-            "http://sys-ids.kemkes.go.id/encounter/{$orgId}",
-            $visit->visit_number
-        );
-        if ($existing) {
-            $visit->update(['satusehat_encounter_id' => $existing]);
-
-            return $existing;
-        }
-
         $payload = $this->buildEncounterPayload($visit, $orgId, 'arrived');
-        $id = $this->runLogged($client->clinic->code, 'Encounter', $visit, 'Encounter:arrived', $payload, function () use ($client, $visit, $payload) {
+        $id = $this->runLogged($client->clinic->code, 'Encounter', $visit, 'Encounter:arrived', $payload, function () use ($client, $visit, $orgId, $payload) {
+            $existing = $this->findIdByIdentifier(
+                $client,
+                'Encounter',
+                "http://sys-ids.kemkes.go.id/encounter/{$orgId}",
+                $visit->visit_number
+            );
+            if ($existing) {
+                $visit->update(['satusehat_encounter_id' => $existing]);
+
+                return [$existing, ['resourceType' => 'Encounter', 'id' => $existing, '_deduplicated' => true]];
+            }
+
             $res = $client->post('Encounter', $payload);
             $id = $this->requireId($res, 'Encounter');
             $visit->update(['satusehat_encounter_id' => $id]);
@@ -921,6 +921,12 @@ class SatuSehatSyncService
     {
         try {
             $res = $client->get($resource, ['identifier' => $system.'|'.$value]);
+        } catch (SatusehatException $e) {
+            if ($e->statusCode === 401 || $e->statusCode >= 500 || str_contains($e->getMessage(), 'Access Token')) {
+                throw $e;
+            }
+
+            return null;
         } catch (\Throwable) {
             return null;
         }
