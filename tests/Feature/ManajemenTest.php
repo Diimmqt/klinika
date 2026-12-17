@@ -26,7 +26,7 @@ class ManajemenTest extends TestCase
         parent::setUp();
         $this->seed(RbacSeeder::class);
     }
-    public function test_all_manajemen_pages_can_be_accessed_directly_without_authentication(): void
+    public function test_manajemen_pages_require_auth_and_authorized_role(): void
     {
         $pages = [
             '/manajemen' => 'Laporan Klinik',
@@ -36,13 +36,37 @@ class ManajemenTest extends TestCase
             '/manajemen/operasional' => 'Pemantauan Operasional Klinik',
         ];
 
+        // Guest harus di-redirect ke halaman login
+        foreach (array_keys($pages) as $url) {
+            $this->get($url)->assertRedirect(route('login'));
+        }
+
+        // Role yang tidak berwenang harus mendapat 403
+        $staff = User::factory()->create([
+            'klinik_id' => 'KSS-01',
+            'is_active' => true,
+            'activated_at' => now(),
+        ]);
+        $staff->assignRole('pendaftaran');
+
+        foreach (array_keys($pages) as $url) {
+            $this->actingAs($staff)->get($url)->assertForbidden();
+        }
+
+        // Role manajemen terautentikasi dapat mengakses seluruh halaman
+        $manajemenUser = User::factory()->create([
+            'klinik_id' => 'KSS-01',
+            'is_active' => true,
+            'activated_at' => now(),
+        ]);
+        $manajemenUser->assignRole('manajemen');
+
         foreach ($pages as $url => $heading) {
-            $response = $this->get($url);
+            $response = $this->actingAs($manajemenUser)->get($url);
 
             $response->assertOk();
             $response->assertSee($heading);
             $response->assertSee('Read-Only');
-            $response->assertSee('Data simulasi');
 
             // Navigasi antarhalaman Role Manajemen harus tampil di sidebar
             $response->assertSee(route('manajemen.index'));
@@ -55,21 +79,28 @@ class ManajemenTest extends TestCase
 
     public function test_manajemen_filters_work_via_get_query_parameters(): void
     {
-        $this->get('/manajemen?period=30_hari')
+        $manajemenUser = User::factory()->create([
+            'klinik_id' => 'KSS-01',
+            'is_active' => true,
+            'activated_at' => now(),
+        ]);
+        $manajemenUser->assignRole('manajemen');
+
+        $this->actingAs($manajemenUser)->get('/manajemen?period=30_hari')
             ->assertOk()
             ->assertSee('30 Hari Terakhir');
 
-        $this->get('/manajemen/kunjungan?period=hari_ini&poli=Poli+Gigi')
+        $this->actingAs($manajemenUser)->get('/manajemen/kunjungan?period=hari_ini&poli=Poli+Gigi')
             ->assertOk()
             ->assertSee('Hari Ini');
 
-        $this->get('/manajemen/transaksi?metode=QRIS&status=Lunas')
+        $this->actingAs($manajemenUser)->get('/manajemen/transaksi?metode=QRIS&status=Lunas')
             ->assertOk();
 
-        $this->get('/manajemen/farmasi?status=Menipis&q=Amoxicillin')
+        $this->actingAs($manajemenUser)->get('/manajemen/farmasi?status=Menipis&q=Amoxicillin')
             ->assertOk();
 
-        $this->get('/manajemen/operasional?poli=Poli+Umum&status=Bertugas')
+        $this->actingAs($manajemenUser)->get('/manajemen/operasional?poli=Poli+Umum&status=Bertugas')
             ->assertOk();
     }
 
@@ -82,8 +113,15 @@ class ManajemenTest extends TestCase
             }
         }
 
+        $manajemenUser = User::factory()->create([
+            'klinik_id' => 'KSS-01',
+            'is_active' => true,
+            'activated_at' => now(),
+        ]);
+        $manajemenUser->assignRole('manajemen');
+
         foreach (['/manajemen', '/manajemen/kunjungan', '/manajemen/transaksi', '/manajemen/farmasi', '/manajemen/operasional'] as $url) {
-            $html = $this->get($url)->getContent();
+            $html = $this->actingAs($manajemenUser)->get($url)->getContent();
             $this->assertSame(1, preg_match('/<main\b[^>]*>(.*)<\/main>/is', $html, $matches));
             $mainHtml = $matches[1];
 

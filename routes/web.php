@@ -43,27 +43,6 @@ Route::post('/lupa-kata-sandi', [PasswordResetController::class, 'sendForgotEmai
 Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
 Route::post('/reset-password', [PasswordResetController::class, 'reset'])->name('password.update');
 
-// ── Role Manajemen (Read-only & langsung dapat diuji via URL) ─
-Route::prefix('manajemen')->name('manajemen.')->group(function () {
-    Route::get('/', [ManajemenController::class, 'index'])->name('index');
-    Route::get('/kunjungan', [ManajemenController::class, 'visits'])->name('visits');
-    Route::get('/transaksi', [ManajemenController::class, 'transactions'])->name('transactions');
-    Route::get('/farmasi', [ManajemenController::class, 'pharmacy'])->name('pharmacy');
-    Route::get('/operasional', [ManajemenController::class, 'operations'])->name('operations');
-});
-
-// ── Admin Klinik: Data Poli & Tenaga Kesehatan (langsung dapat diuji via URL) ─
-Route::resource('poli', PoliController::class)
-    ->names('polis')
-    ->parameters(['poli' => 'poli']);
-Route::patch('poli/{poli}/toggle-status', [PoliController::class, 'toggleStatus'])->name('polis.toggle-status');
-
-Route::resource('tenaga-kesehatan', PractitionerController::class)
-    ->names('practitioners')
-    ->parameters(['tenaga-kesehatan' => 'practitioner']);
-Route::patch('tenaga-kesehatan/{practitioner}/toggle-status', [PractitionerController::class, 'toggleStatus'])
-    ->name('practitioners.toggle-status');
-
 // ── Protected ────────────────────────────────────────────────
 Route::middleware('auth')->group(function () {
 
@@ -90,8 +69,26 @@ Route::middleware('auth')->group(function () {
 
     Route::post('apoteker/kunjungan/{visit}/serahkan', [DispenseController::class, 'store'])->name('apoteker.dispense');
 
+    Route::middleware('role:super_admin|admin_klinik|manajemen')->prefix('manajemen')->name('manajemen.')->group(function () {
+        Route::get('/', [ManajemenController::class, 'index'])->name('index');
+        Route::get('/kunjungan', [ManajemenController::class, 'visits'])->name('visits');
+        Route::get('/transaksi', [ManajemenController::class, 'transactions'])->name('transactions');
+        Route::get('/farmasi', [ManajemenController::class, 'pharmacy'])->name('pharmacy');
+        Route::get('/operasional', [ManajemenController::class, 'operations'])->name('operations');
+    });
+
     Route::middleware('role:super_admin|admin_klinik')->group(function () {
+        Route::resource('poli', PoliController::class)
+            ->names('polis')
+            ->parameters(['poli' => 'poli']);
+        Route::patch('poli/{poli}/toggle-status', [PoliController::class, 'toggleStatus'])->name('polis.toggle-status');
         Route::post('poli/{poli}/sync-satusehat', [PoliController::class, 'syncSatusehat'])->name('polis.sync-satusehat');
+
+        Route::resource('tenaga-kesehatan', PractitionerController::class)
+            ->names('practitioners')
+            ->parameters(['tenaga-kesehatan' => 'practitioner']);
+        Route::patch('tenaga-kesehatan/{practitioner}/toggle-status', [PractitionerController::class, 'toggleStatus'])
+            ->name('practitioners.toggle-status');
         Route::post('tenaga-kesehatan/{practitioner}/sync-satusehat', [PractitionerController::class, 'syncSatusehat'])->name('practitioners.sync-satusehat');
     });
 
