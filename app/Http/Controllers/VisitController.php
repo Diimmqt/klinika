@@ -407,6 +407,10 @@ class VisitController extends Controller
                 }
             });
 
+            if ($visit->satusehat_encounter_id) {
+                SyncSatuSehat::send('visit', $visit->id, 'cancelled', $visit->klinik_id);
+            }
+
             return redirect()
                 ->route('visits.index')
                 ->with('success', "Kunjungan {$visit->visit_number} berhasil dibatalkan.");

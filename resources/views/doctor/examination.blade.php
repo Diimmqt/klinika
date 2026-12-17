@@ -98,7 +98,7 @@
 
         @if (!empty($vitals))
             <!-- Grid Tanda Vital -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 pt-1">
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2.5 pt-1">
                 <div class="p-2.5 rounded-xl bg-white/90 border border-teal-100 text-center shadow-2xs">
                     <span class="text-[10px] text-slate-400 uppercase font-semibold block">Tekanan Darah</span>
                     <span class="text-sm font-bold text-slate-800 font-mono">
@@ -109,6 +109,11 @@
                 <div class="p-2.5 rounded-xl bg-white/90 border border-teal-100 text-center shadow-2xs">
                     <span class="text-[10px] text-slate-400 uppercase font-semibold block">Nadi</span>
                     <span class="text-sm font-bold text-slate-800 font-mono">{{ $vitals['nadi'] ?? '-' }}</span>
+                    <span class="text-[9px] text-slate-400 block">x/menit</span>
+                </div>
+                <div class="p-2.5 rounded-xl bg-white/90 border border-teal-100 text-center shadow-2xs">
+                    <span class="text-[10px] text-slate-400 uppercase font-semibold block">Napas (RR)</span>
+                    <span class="text-sm font-bold text-slate-800 font-mono">{{ $vitals['respirasi'] ?? '-' }}</span>
                     <span class="text-[9px] text-slate-400 block">x/menit</span>
                 </div>
                 <div class="p-2.5 rounded-xl bg-white/90 border border-teal-100 text-center shadow-2xs">
@@ -127,6 +132,11 @@
                     <span class="text-[9px] text-slate-400 block">kg</span>
                 </div>
                 <div class="p-2.5 rounded-xl bg-white/90 border border-teal-100 text-center shadow-2xs">
+                    <span class="text-[10px] text-slate-400 uppercase font-semibold block">Tinggi Badan</span>
+                    <span class="text-sm font-bold text-slate-800 font-mono">{{ $vitals['tinggi_badan'] ?? '-' }}</span>
+                    <span class="text-[9px] text-slate-400 block">cm</span>
+                </div>
+                <div class="p-2.5 rounded-xl bg-white/90 border border-teal-100 text-center shadow-2xs">
                     <span class="text-[10px] text-slate-400 uppercase font-semibold block">Kesadaran</span>
                     <span class="text-xs font-bold text-slate-800 block truncate mt-0.5">{{ $vitals['kesadaran'] ?? 'Compos mentis' }}</span>
                 </div>
@@ -136,11 +146,15 @@
                 </div>
             </div>
 
-            <!-- Keluhan Awal & Catatan Perawat -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
+            <!-- Keluhan Awal, Alergi & Catatan Perawat -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
                 <div class="p-3 rounded-xl bg-white/80 border border-teal-100">
                     <span class="font-bold text-teal-900 block text-[11px] mb-1">Keluhan Pasien saat Pendaftaran/Awal:</span>
                     <p class="text-slate-700 italic">"{{ $assessment['keluhan_utama'] ?? '-' }}"</p>
+                </div>
+                <div class="p-3 rounded-xl bg-white/80 border border-teal-100">
+                    <span class="font-bold text-teal-900 block text-[11px] mb-1">Riwayat Alergi:</span>
+                    <p class="text-slate-700">{{ !empty($assessment['riwayat_alergi']) ? $assessment['riwayat_alergi'] : 'Tidak ada riwayat alergi tercatat.' }}</p>
                 </div>
                 <div class="p-3 rounded-xl bg-white/80 border border-teal-100">
                     <span class="font-bold text-teal-900 block text-[11px] mb-1">Observasi / Catatan Khusus Perawat:</span>
@@ -331,27 +345,37 @@
 
                     <!-- Quick Picks Tindakan -->
                     <div>
-                        <span class="text-[11px] font-semibold text-slate-500 block mb-1.5">Pilihan Tindakan Cepat:</span>
+                        <span class="text-[11px] font-semibold text-slate-500 block mb-1.5">Pilihan Tindakan Cepat (ICD-9-CM):</span>
                         <div class="flex flex-wrap gap-1.5">
-                            @foreach (['Konsultasi Medis & KIE', 'Pemeriksaan Fisik Lanjutan', 'Nebulisasi', 'Perawatan Luka Sederhana', 'Injeksi Intramuskular', 'Pemeriksaan GDS Point of Care', 'Ekstraksi Cerumen'] as $actName)
-                                <button type="button" 
-                                        onclick="pickQuickAction('{{ $actName }}')"
+                            @foreach ($commonIcd9 as $actOpt)
+                                <button type="button"
+                                        onclick="pickQuickAction('{{ $actOpt['name'] }}', '{{ $actOpt['code'] }}')"
                                         class="px-2 py-1 rounded-md text-[11px] bg-slate-100 hover:bg-teal-50 hover:text-teal-800 border border-slate-200 text-slate-700 transition-all cursor-pointer">
-                                    + {{ $actName }}
+                                    + {{ $actOpt['name'] }} ({{ $actOpt['code'] }})
                                 </button>
                             @endforeach
                         </div>
                     </div>
 
+                    <datalist id="icd9List">
+                        @foreach ($commonIcd9 as $actOpt)
+                            <option value="{{ $actOpt['code'] }}">{{ $actOpt['name'] }}</option>
+                        @endforeach
+                    </datalist>
+
                     <div class="space-y-2.5" id="actionRowsContainer">
                         @if (!empty($actions))
                             @foreach ($actions as $act)
                                 <div class="grid grid-cols-12 gap-2 p-3 rounded-xl bg-slate-50/70 border border-slate-200 items-center action-row">
-                                    <div class="col-span-6">
+                                    <div class="col-span-3 sm:col-span-2">
+                                        <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">ICD-9-CM</label>
+                                        <input type="text" name="actions[][code]" value="{{ $act['code'] ?? '' }}" list="icd9List" placeholder="89.03" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-mono text-slate-800">
+                                    </div>
+                                    <div class="col-span-9 sm:col-span-5">
                                         <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Nama Tindakan</label>
                                         <input type="text" name="actions[][name]" value="{{ $act['name'] ?? '' }}" placeholder="Nama tindakan" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800">
                                     </div>
-                                    <div class="col-span-5">
+                                    <div class="col-span-11 sm:col-span-4">
                                         <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Keterangan / Hasil Tindakan</label>
                                         <input type="text" name="actions[][notes]" value="{{ $act['notes'] ?? '' }}" placeholder="Keterangan singkat" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-700">
                                     </div>
@@ -362,11 +386,15 @@
                             @endforeach
                         @else
                             <div class="grid grid-cols-12 gap-2 p-3 rounded-xl bg-slate-50/70 border border-slate-200 items-center action-row">
-                                <div class="col-span-6">
+                                <div class="col-span-3 sm:col-span-2">
+                                    <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">ICD-9-CM</label>
+                                    <input type="text" name="actions[][code]" value="89.03" list="icd9List" placeholder="89.03" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-mono text-slate-800">
+                                </div>
+                                <div class="col-span-9 sm:col-span-5">
                                     <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Nama Tindakan</label>
                                     <input type="text" name="actions[][name]" value="Konsultasi Medis & KIE" placeholder="Nama tindakan" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800">
                                 </div>
-                                <div class="col-span-5">
+                                <div class="col-span-11 sm:col-span-4">
                                     <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Keterangan / Catatan Tindakan</label>
                                     <input type="text" name="actions[][notes]" placeholder="Edukasi istirahat dan hidrasi" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-700">
                                 </div>
@@ -390,7 +418,15 @@
                         </button>
                     </div>
 
+                    <datalist id="medicineNameList">
+                        @foreach ($medicines as $med)
+                            <option value="{{ $med->full_name }}" data-kfa="{{ $med->kfa_code }}"></option>
+                        @endforeach
+                    </datalist>
                     <datalist id="kfaList">
+                        @foreach ($medicines->whereNotNull('kfa_code')->where('kfa_code', '!=', '') as $med)
+                            <option value="{{ $med->kfa_code }}">{{ $med->full_name }}</option>
+                        @endforeach
                         @foreach (\App\Services\Satusehat\SatuSehatSyncService::COMMON_KFA as $kfa)
                             <option value="{{ $kfa['code'] }}">{{ $kfa['name'] }}</option>
                         @endforeach
@@ -401,7 +437,7 @@
                                 <div class="grid grid-cols-12 gap-2 p-3 rounded-xl bg-slate-50/70 border border-slate-200 items-center prescription-row">
                                     <div class="col-span-12 sm:col-span-4">
                                         <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Nama Obat & Kekuatan</label>
-                                        <input type="text" name="prescriptions[][medicine_name]" value="{{ $rx['medicine_name'] ?? '' }}" placeholder="Contoh: Paracetamol 500mg" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800">
+                                        <input type="text" name="prescriptions[][medicine_name]" list="medicineNameList" oninput="fillKfaFromCatalog(this)" value="{{ $rx['medicine_name'] ?? '' }}" placeholder="Contoh: Paracetamol 500mg" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800">
                                         <input type="text" name="prescriptions[][kfa_code]" value="{{ $rx['kfa_code'] ?? '' }}" list="kfaList" placeholder="Kode KFA (untuk SATUSEHAT)" class="mt-1 w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-mono text-slate-700">
                                     </div>
                                     <div class="col-span-4 sm:col-span-2">
@@ -429,7 +465,7 @@
                             <div class="grid grid-cols-12 gap-2 p-3 rounded-xl bg-slate-50/70 border border-slate-200 items-center prescription-row">
                                 <div class="col-span-12 sm:col-span-4">
                                     <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Nama Obat & Kekuatan</label>
-                                    <input type="text" name="prescriptions[][medicine_name]" placeholder="Contoh: Paracetamol 500mg tablet" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800">
+                                    <input type="text" name="prescriptions[][medicine_name]" list="medicineNameList" oninput="fillKfaFromCatalog(this)" placeholder="Contoh: Paracetamol 500mg tablet" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800">
                                     <input type="text" name="prescriptions[][kfa_code]" list="kfaList" placeholder="Kode KFA (untuk SATUSEHAT)" class="mt-1 w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-mono text-slate-700">
                                 </div>
                                 <div class="col-span-4 sm:col-span-2">
@@ -663,20 +699,24 @@ function addDiagnosisRow(code = '', name = '', type = 'secondary') {
     container.appendChild(row);
 }
 
-function pickQuickAction(actionName) {
-    addActionRow(actionName);
+function pickQuickAction(actionName, actionCode = '') {
+    addActionRow(actionName, actionCode);
 }
 
-function addActionRow(actionName = '') {
+function addActionRow(actionName = '', actionCode = '') {
     const container = document.getElementById('actionRowsContainer');
     const row = document.createElement('div');
     row.className = 'grid grid-cols-12 gap-2 p-3 rounded-xl bg-slate-50/70 border border-slate-200 items-center action-row';
     row.innerHTML = `
-        <div class="col-span-6">
+        <div class="col-span-3 sm:col-span-2">
+            <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">ICD-9-CM</label>
+            <input type="text" name="actions[][code]" value="${actionCode}" list="icd9List" placeholder="89.03" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-mono text-slate-800">
+        </div>
+        <div class="col-span-9 sm:col-span-5">
             <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Nama Tindakan</label>
             <input type="text" name="actions[][name]" value="${actionName}" placeholder="Nama tindakan" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800">
         </div>
-        <div class="col-span-5">
+        <div class="col-span-11 sm:col-span-4">
             <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Keterangan / Catatan</label>
             <input type="text" name="actions[][notes]" placeholder="Keterangan singkat" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-700">
         </div>
@@ -687,6 +727,16 @@ function addActionRow(actionName = '') {
     container.appendChild(row);
 }
 
+const catalogKfaMap = @json($medicines->filter(fn ($m) => !empty($m->kfa_code))->mapWithKeys(fn ($m) => [strtolower($m->full_name) => $m->kfa_code]));
+
+function fillKfaFromCatalog(nameInput) {
+    const kfa = catalogKfaMap[nameInput.value.trim().toLowerCase()];
+    const kfaInput = nameInput.closest('.prescription-row')?.querySelector('input[name$="[kfa_code]"]');
+    if (kfa && kfaInput && !kfaInput.value.trim()) {
+        kfaInput.value = kfa;
+    }
+}
+
 function addPrescriptionRow() {
     const container = document.getElementById('prescriptionRowsContainer');
     const row = document.createElement('div');
@@ -694,7 +744,7 @@ function addPrescriptionRow() {
     row.innerHTML = `
         <div class="col-span-12 sm:col-span-4">
             <label class="block text-[10px] font-semibold text-slate-500 uppercase mb-0.5">Nama Obat & Kekuatan</label>
-            <input type="text" name="prescriptions[][medicine_name]" placeholder="Nama obat" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800">
+            <input type="text" name="prescriptions[][medicine_name]" list="medicineNameList" oninput="fillKfaFromCatalog(this)" placeholder="Nama obat" class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white text-slate-800">
             <input type="text" name="prescriptions[][kfa_code]" list="kfaList" placeholder="Kode KFA (untuk SATUSEHAT)" class="mt-1 w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 bg-white font-mono text-slate-700">
         </div>
         <div class="col-span-4 sm:col-span-2">

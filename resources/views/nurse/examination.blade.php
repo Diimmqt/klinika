@@ -182,6 +182,22 @@
                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 font-mono @error('spo2') border-rose-400 bg-rose-50/30 @enderror">
                         </div>
 
+                        <!-- Respirasi -->
+                        <div>
+                            <label for="respirasi" class="block text-xs font-semibold text-slate-700 mb-1">
+                                Napas / RR (x/menit)
+                            </label>
+                            <input type="number"
+                                   id="respirasi"
+                                   name="respirasi"
+                                   value="{{ old('respirasi', $vitals['respirasi'] ?? '') }}"
+                                   placeholder="20"
+                                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 font-mono @error('respirasi') border-rose-400 bg-rose-50/30 @enderror">
+                            @error('respirasi')
+                                <p class="text-[11px] text-rose-600 mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+
                         <!-- Berat Badan -->
                         <div>
                             <label for="berat_badan" class="block text-xs font-semibold text-slate-700 mb-1">
@@ -195,6 +211,23 @@
                                    placeholder="58" 
                                    class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 font-mono @error('berat_badan') border-rose-400 bg-rose-50/30 @enderror">
                             @error('berat_badan')
+                                <p class="text-[11px] text-rose-600 mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <!-- Tinggi Badan -->
+                        <div>
+                            <label for="tinggi_badan" class="block text-xs font-semibold text-slate-700 mb-1">
+                                Tinggi badan (cm)
+                            </label>
+                            <input type="number"
+                                   step="0.1"
+                                   id="tinggi_badan"
+                                   name="tinggi_badan"
+                                   value="{{ old('tinggi_badan', $vitals['tinggi_badan'] ?? '') }}"
+                                   placeholder="165"
+                                   class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50/50 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500 font-mono @error('tinggi_badan') border-rose-400 bg-rose-50/30 @enderror">
+                            @error('tinggi_badan')
                                 <p class="text-[11px] text-rose-600 mt-1">{{ $message }}</p>
                             @enderror
                         </div>
@@ -284,12 +317,15 @@
 
                 <!-- Alert Riwayat Alergi -->
                 <div class="p-5 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-2">
-                    <h4 class="font-bold text-slate-900 text-xs uppercase tracking-wider pb-2 border-b border-slate-100">
-                        Riwayat Alergi
-                    </h4>
-                    <p class="text-xs text-slate-500">
-                        Tidak ada riwayat alergi obat atau makanan tercatat. Konfirmasi ulang saat wawancara awal.
-                    </p>
+                    <label for="riwayat_alergi" class="font-bold text-slate-900 text-xs uppercase tracking-wider pb-2 border-b border-slate-100 block">
+                        Riwayat Alergi (SATUSEHAT)
+                    </label>
+                    <textarea id="riwayat_alergi"
+                              name="riwayat_alergi"
+                              rows="2"
+                              placeholder="Contoh: Alergi Amoxicillin, udang (kosongkan jika tidak ada)"
+                              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/50 text-xs focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-500">{{ old('riwayat_alergi', $assessment['riwayat_alergi'] ?? '') }}</textarea>
+                    <p class="text-[11px] text-slate-400">Jika diisi, dikirim otomatis sebagai AllergyIntolerance saat disimpan final.</p>
                 </div>
 
                 <!-- Petugas Pelaksana -->

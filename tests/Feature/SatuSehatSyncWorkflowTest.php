@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Jobs\SyncSatuSehat;
 use App\Models\Clinic;
+use App\Models\Medicine;
 use App\Models\Patient;
 use App\Models\Poli;
 use App\Models\Practitioner;
@@ -167,7 +168,9 @@ class SatuSehatSyncWorkflowTest extends TestCase
             '*/Encounter' => Http::response(['resourceType' => 'Encounter', 'id' => 'ENC-KSS-99'], 201),
             '*/Encounter/ENC-KSS-99' => Http::response(['resourceType' => 'Encounter', 'id' => 'ENC-KSS-99'], 200),
             '*/Observation' => Http::response(['resourceType' => 'Observation', 'id' => 'OBS-1'], 201),
+            '*/AllergyIntolerance' => Http::response(['resourceType' => 'AllergyIntolerance', 'id' => 'ALG-1'], 201),
             '*/Condition' => Http::response(['resourceType' => 'Condition', 'id' => 'COND-1'], 201),
+            '*/ClinicalImpression' => Http::response(['resourceType' => 'ClinicalImpression', 'id' => 'CI-1'], 201),
             '*/Procedure' => Http::response(['resourceType' => 'Procedure', 'id' => 'PROC-1'], 201),
             '*/Medication' => Http::response(['resourceType' => 'Medication', 'id' => 'MED-1'], 201),
             '*/MedicationRequest' => Http::response(['resourceType' => 'MedicationRequest', 'id' => 'MREQ-1'], 201),
@@ -265,6 +268,7 @@ class SatuSehatSyncWorkflowTest extends TestCase
         ])->assertRedirect(route('dokter.index'));
 
         $this->assertDatabaseHas('satusehat_sync_logs', ['klinik_id' => 'KSS-01', 'local_id' => $visit->id, 'resource_type' => 'Condition', 'status' => 'synced']);
+        $this->assertDatabaseHas('satusehat_sync_logs', ['klinik_id' => 'KSS-01', 'local_id' => $visit->id, 'resource_type' => 'ClinicalImpression', 'status' => 'synced']);
         $this->assertDatabaseHas('satusehat_sync_logs', ['klinik_id' => 'KSS-01', 'local_id' => $visit->id, 'resource_type' => 'Procedure', 'status' => 'synced']);
         $this->assertDatabaseHas('satusehat_sync_logs', ['klinik_id' => 'KSS-01', 'local_id' => $visit->id, 'resource_type' => 'Medication', 'status' => 'synced']);
         $this->assertDatabaseHas('satusehat_sync_logs', ['klinik_id' => 'KSS-01', 'local_id' => $visit->id, 'resource_type' => 'MedicationRequest', 'status' => 'synced']);
@@ -495,5 +499,165 @@ class SatuSehatSyncWorkflowTest extends TestCase
         $med = $service->buildMedicationPayload($visit, 'ORG-KSS-01', $visit->prescriptions[0]);
         $this->assertSame('https://fhir.kemkes.go.id/r4/StructureDefinition/MedicationType', $med['extension'][0]['url']);
         $this->assertSame('NC', $med['extension'][0]['valueCodeableConcept']['coding'][0]['code']);
+    }
+
+    public function test_respirasi_tinggi_allergy_icd9_catalog_kfa_and_cancelled_visit_sync(): void
+    {
+        Http::fake([
+            '*/accesstoken*' => Http::response(['access_token' => 'tok-kss-01', 'expires_in' => 1799], 200),
+            '*/Encounter' => Http::response(['resourceType' => 'Encounter', 'id' => 'ENC-EXT-1'], 201),
+            '*/Encounter/ENC-EXT-1' => Http::response(['resourceType' => 'Encounter', 'id' => 'ENC-EXT-1'], 200),
+            '*/Observation' => Http::response(['resourceType' => 'Observation', 'id' => 'OBS-EXT'], 201),
+            '*/AllergyIntolerance' => Http::response(['resourceType' => 'AllergyIntolerance', 'id' => 'ALG-EXT'], 201),
+            '*/Condition' => Http::response(['resourceType' => 'Condition', 'id' => 'COND-EXT'], 201),
+            '*/ClinicalImpression' => Http::response(['resourceType' => 'ClinicalImpression', 'id' => 'CI-EXT'], 201),
+            '*/Procedure' => Http::response(['resourceType' => 'Procedure', 'id' => 'PROC-EXT'], 201),
+            '*/Medication' => Http::response(['resourceType' => 'Medication', 'id' => 'MED-EXT'], 201),
+            '*/MedicationRequest' => Http::response(['resourceType' => 'MedicationRequest', 'id' => 'MREQ-EXT'], 201),
+        ]);
+
+        $poli = Poli::create([
+            'klinik_id' => 'KSS-01',
+            'code' => 'POLI-UMUM',
+            'name' => 'Poli Umum',
+            'queue_prefix' => 'A',
+            'satusehat_location_id' => 'LOC-KSS-01',
+            'is_active' => true,
+        ]);
+
+        $dokterUser = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
+        $dokterUser->assignRole('dokter');
+
+        $practitioner = Practitioner::create([
+            'klinik_id' => 'KSS-01',
+            'user_id' => $dokterUser->id,
+            'name' => 'dr. Lengkap',
+            'practitioner_type' => 'dokter',
+            'satusehat_practitioner_id' => 'PRAC-KSS-01',
+            'is_active' => true,
+        ]);
+        $practitioner->syncPoliAssignments([$poli->id]);
+
+        $patient = Patient::create([
+            'klinik_id' => 'KSS-01',
+            'medical_record_number' => Patient::generateMedicalRecordNumber(),
+            'nik' => '3273010101900011',
+            'name' => 'Pasien Lengkap',
+            'gender' => 'P',
+            'birth_place' => 'Bandung',
+            'birth_date' => '1994-04-04',
+            'satusehat_ihs_number' => 'P-EXT-1',
+            'created_by' => $this->adminA->id,
+        ]);
+
+        Medicine::create([
+            'klinik_id' => 'KSS-01',
+            'code' => 'OBT-001',
+            'name' => 'Paracetamol',
+            'strength' => '500 mg',
+            'unit' => 'Tablet',
+            'kfa_code' => '93000095',
+            'price' => 2000,
+            'stock' => 20,
+            'min_stock' => 5,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($this->adminA)->post(route('visits.store'), [
+            'patient_id' => $patient->id,
+            'poli_id' => $poli->id,
+            'visit_date' => date('Y-m-d'),
+        ])->assertRedirect();
+
+        $visit = Visit::forClinic('KSS-01')->where('patient_id', $patient->id)->firstOrFail();
+        $queue = $visit->queue;
+
+        $perawat = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
+        $perawat->assignRole('perawat');
+
+        $this->actingAs($perawat)->post(route('perawat.examination.store', $queue), [
+            'action' => 'submit',
+            'keluhan_utama' => 'Batuk dan demam',
+            'sistolik' => 118,
+            'diastolik' => 76,
+            'nadi' => 84,
+            'respirasi' => 20,
+            'suhu' => 37.8,
+            'spo2' => 98,
+            'berat_badan' => 56,
+            'tinggi_badan' => 162,
+            'kesadaran' => 'Compos mentis',
+            'riwayat_alergi' => 'Alergi Amoxicillin',
+        ])->assertRedirect(route('perawat.index'));
+
+        $this->assertDatabaseHas('satusehat_sync_logs', [
+            'klinik_id' => 'KSS-01',
+            'local_id' => $visit->id,
+            'dedupe_key' => 'Observation:9279-1',
+            'status' => 'synced',
+        ]);
+        $this->assertDatabaseHas('satusehat_sync_logs', [
+            'klinik_id' => 'KSS-01',
+            'local_id' => $visit->id,
+            'dedupe_key' => 'Observation:8302-2',
+            'status' => 'synced',
+        ]);
+        $this->assertDatabaseHas('satusehat_sync_logs', [
+            'klinik_id' => 'KSS-01',
+            'local_id' => $visit->id,
+            'resource_type' => 'AllergyIntolerance',
+            'status' => 'synced',
+        ]);
+
+        // Dokter mengisi kode ICD-9-CM dan mengosongkan kfa_code -> otomatis diambil dari tabel medicines
+        $this->actingAs($dokterUser)->post(route('dokter.examination.store', $queue), [
+            'action' => 'submit',
+            'subjective' => 'Demam 2 hari',
+            'objective' => 'Faring hiperemis',
+            'assessment' => 'ISPA ringan',
+            'plan' => 'Paracetamol bila demam',
+            'diagnosis_code' => ['J06.9'],
+            'diagnosis_name' => ['Acute upper respiratory infection'],
+            'actions' => [['code' => '89.03', 'name' => 'Konsultasi Medis & KIE', 'notes' => 'KIE hidrasi']],
+            'prescriptions' => [[
+                'medicine_name' => 'Paracetamol 500 mg',
+                'kfa_code' => '',
+                'dose' => '1 tab',
+                'frequency' => '3x1',
+                'instruction' => 'Sesudah makan',
+                'quantity' => 10,
+            ]],
+        ])->assertRedirect(route('dokter.index'));
+
+        $procLog = SatuSehatSyncLog::forClinic('KSS-01')->where('local_id', $visit->id)->where('resource_type', 'Procedure')->firstOrFail();
+        $this->assertSame('89.03', $procLog->payload['code']['coding'][0]['code']);
+
+        $medLog = SatuSehatSyncLog::forClinic('KSS-01')->where('local_id', $visit->id)->where('resource_type', 'Medication')->firstOrFail();
+        $this->assertSame('93000095', $medLog->payload['code']['coding'][0]['code']);
+
+        $ciLog = SatuSehatSyncLog::forClinic('KSS-01')->where('local_id', $visit->id)->where('resource_type', 'ClinicalImpression')->firstOrFail();
+        $this->assertSame('ISPA ringan', $ciLog->payload['summary']);
+
+        // Pembatalan kunjungan menyinkronkan Encounter status = cancelled
+        $visitToCancel = Visit::create([
+            'klinik_id' => 'KSS-01',
+            'visit_number' => Visit::generateVisitNumber(),
+            'patient_id' => $patient->id,
+            'poli_id' => $poli->id,
+            'practitioner_id' => $practitioner->id,
+            'visit_date' => date('Y-m-d'),
+            'status' => 'registered',
+            'satusehat_encounter_id' => 'ENC-EXT-1',
+            'created_by' => $this->adminA->id,
+        ]);
+
+        $this->actingAs($this->adminA)->delete(route('visits.destroy', $visitToCancel))->assertRedirect(route('visits.index'));
+
+        $this->assertDatabaseHas('satusehat_sync_logs', [
+            'klinik_id' => 'KSS-01',
+            'local_id' => $visitToCancel->id,
+            'dedupe_key' => 'Encounter:cancelled',
+            'status' => 'synced',
+        ]);
     }
 }

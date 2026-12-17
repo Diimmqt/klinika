@@ -171,6 +171,24 @@ class SatuSehatSyncService
 
         $orgId = (string) $client->organizationId();
 
+        if ($stage === 'cancelled') {
+            if (! $visit->satusehat_encounter_id) {
+                $visit->update(['satusehat_sync_status' => Visit::SYNC_SKIPPED, 'satusehat_sync_error' => null]);
+
+                return ['status' => 'skipped'] + $c;
+            }
+
+            $this->updateEncounter($client, $visit, $orgId, 'cancelled', $c);
+            $failed = $c['failed'] > 0;
+            $visit->update([
+                'satusehat_sync_status' => $failed ? Visit::SYNC_FAILED : Visit::SYNC_SYNCED,
+                'satusehat_synced_at' => $failed ? $visit->satusehat_synced_at : now(),
+                'satusehat_sync_error' => $failed ? 'Gagal memperbarui status cancelled ke SATUSEHAT.' : null,
+            ]);
+
+            return ['status' => $failed ? 'failed' : 'synced'] + $c;
+        }
+
         $this->fillMissingIds($visit);
 
         if ($missing = $this->missingIds($visit)) {
@@ -331,6 +349,11 @@ class SatuSehatSyncService
         foreach ($this->buildObservationPayloads($visit) as $key => $payload) {
             $this->sendOnce($client, 'Observation', $visit, $key, $payload, $c);
         }
+
+        $allergy = trim((string) ($assessment['riwayat_alergi'] ?? ''));
+        if ($allergy !== '' && ! in_array(strtolower($allergy), ['-', 'tidak ada', 'none'], true)) {
+            $this->sendOnce($client, 'AllergyIntolerance', $visit, 'AllergyIntolerance:0', $this->buildAllergyPayload($visit, $orgId, $allergy), $c);
+        }
     }
 
     private function stageDoctor(SatusehatClient $client, Visit $visit, string $orgId, array &$c): void
@@ -341,6 +364,10 @@ class SatuSehatSyncService
 
         foreach ($this->buildConditionPayloads($visit) as $key => $payload) {
             $this->sendOnce($client, 'Condition', $visit, $key, $payload, $c);
+        }
+
+        if ($impression = $this->buildClinicalImpressionPayload($visit, $orgId)) {
+            $this->sendOnce($client, 'ClinicalImpression', $visit, 'ClinicalImpression:soap', $impression, $c);
         }
 
         foreach ($this->buildProcedurePayloads($visit) as $key => $payload) {
@@ -453,6 +480,10 @@ class SatuSehatSyncService
                 ['status' => 'in-progress', 'period' => ['start' => $start, 'end' => $now]],
                 ['status' => 'finished', 'period' => ['start' => $now, 'end' => $now]],
             ],
+            'cancelled' => [
+                ['status' => 'arrived', 'period' => ['start' => $start, 'end' => $now]],
+                ['status' => 'cancelled', 'period' => ['start' => $now, 'end' => $now]],
+            ],
             default => [['status' => $fhirStatus, 'period' => ['start' => $start]]],
         };
 
@@ -472,7 +503,7 @@ class SatuSehatSyncService
                 'reference' => 'Patient/'.($visit->patient?->satusehat_ihs_number ?? 'PENDING'),
                 'display' => $visit->patient?->name ?? '-',
             ],
-            'period' => $fhirStatus === 'finished'
+            'period' => in_array($fhirStatus, ['finished', 'cancelled'], true)
                 ? ['start' => $start, 'end' => $now]
                 : ['start' => $start],
             'statusHistory' => $history,
@@ -520,6 +551,77 @@ class SatuSehatSyncService
         }
 
         return $payload;
+    }
+
+    public function buildAllergyPayload(Visit $visit, string $orgId, string $allergyText): array
+    {
+        return array_filter([
+            'resourceType' => 'AllergyIntolerance',
+            'identifier' => $orgId === '' ? null : [[
+                'system' => "http://sys-ids.kemkes.go.id/allergy/{$orgId}",
+                'use' => 'official',
+                'value' => $visit->visit_number.'-ALG-1',
+            ]],
+            'clinicalStatus' => [
+                'coding' => [[
+                    'system' => 'http://terminology.hl7.org/CodeSystem/allergyintolerance-clinical',
+                    'code' => 'active',
+                    'display' => 'Active',
+                ]],
+            ],
+            'verificationStatus' => [
+                'coding' => [[
+                    'system' => 'http://terminology.hl7.org/CodeSystem/allergyintolerance-verification',
+                    'code' => 'confirmed',
+                    'display' => 'Confirmed',
+                ]],
+            ],
+            'category' => ['medication'],
+            'code' => ['text' => $allergyText],
+            'patient' => [
+                'reference' => 'Patient/'.($visit->patient?->satusehat_ihs_number ?? 'PENDING'),
+                'display' => $visit->patient?->name ?? '-',
+            ],
+            'encounter' => ['reference' => 'Encounter/'.($visit->satusehat_encounter_id ?? 'PENDING')],
+            'recordedDate' => $this->fhirDateTime($visit->assessment_data['recorded_at'] ?? $visit->updated_at),
+            'recorder' => $this->practitionerRef($visit),
+        ]);
+    }
+
+    public function buildClinicalImpressionPayload(Visit $visit, string $orgId): ?array
+    {
+        $exam = $visit->doctor_examination;
+        $soap = $exam['soap'] ?? [];
+        $summary = trim((string) ($soap['assessment'] ?? ''));
+        $description = trim(implode("\n", array_filter([
+            ! empty($soap['subjective']) ? 'S: '.$soap['subjective'] : null,
+            ! empty($soap['objective']) ? 'O: '.$soap['objective'] : null,
+            ! empty($soap['plan']) ? 'P: '.$soap['plan'] : null,
+        ])));
+
+        if ($summary === '' && $description === '') {
+            return null;
+        }
+
+        return array_filter([
+            'resourceType' => 'ClinicalImpression',
+            'identifier' => $orgId === '' ? null : [[
+                'system' => "http://sys-ids.kemkes.go.id/clinicalimpression/{$orgId}",
+                'use' => 'official',
+                'value' => $visit->visit_number.'-CI-1',
+            ]],
+            'status' => 'completed',
+            'description' => $description !== '' ? $description : null,
+            'subject' => [
+                'reference' => 'Patient/'.($visit->patient?->satusehat_ihs_number ?? 'PENDING'),
+                'display' => $visit->patient?->name ?? '-',
+            ],
+            'encounter' => ['reference' => 'Encounter/'.($visit->satusehat_encounter_id ?? 'PENDING')],
+            'effectiveDateTime' => $this->fhirDateTime($exam['examined_at'] ?? $visit->updated_at),
+            'date' => $this->fhirDateTime($exam['examined_at'] ?? $visit->updated_at),
+            'assessor' => $this->practitionerRef($visit),
+            'summary' => $summary !== '' ? $summary : null,
+        ]);
     }
 
     /** @return array<string,array> */
