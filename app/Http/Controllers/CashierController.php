@@ -17,7 +17,8 @@ class CashierController extends Controller
 {
     private function authorizeKasir(): void
     {
-        abort_unless(auth()->user()?->hasAnyRole(['kasir', 'super_admin', 'admin_klinik']), 403);
+        $user = auth()->user();
+        abort_unless($user && ($user->hasAnyRole(['kasir', 'super_admin']) || $user->hasAnyPermission(['invoice.create', 'payment.create'])), 403);
     }
 
     private function rupiah(int|float $amount): string

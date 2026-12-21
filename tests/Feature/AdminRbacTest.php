@@ -396,4 +396,130 @@ class AdminRbacTest extends TestCase
             ->assertSee('Klinika Cloud RME')
             ->assertSee('admin@klinika.id');
     }
+
+    public function test_all_eight_roles_are_locked_to_their_permitted_modules(): void
+    {
+        $makeUser = function (string $role): User {
+            $u = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true, 'activated_at' => now()]);
+            $u->assignRole($role);
+
+            return $u;
+        };
+
+        // 1. Admin Klinik: kelola operasional, poli, nakes, pengguna klinik, satusehat, pendaftaran, laporan; dilarang ke fitur klinis/kasir/apotek/platform
+        $adminKlinik = $makeUser('admin_klinik');
+        $this->actingAs($adminKlinik);
+        $this->get(route('admin.operasional'))->assertOk();
+        $this->get(route('polis.index'))->assertOk();
+        $this->get(route('practitioners.index'))->assertOk();
+        $this->get(route('admin.users.index'))->assertOk();
+        $this->get(route('admin.satusehat.index'))->assertOk();
+        $this->get(route('pendaftaran.dashboard'))->assertOk();
+        $this->get(route('manajemen.index'))->assertOk();
+
+        $this->get(route('perawat.index'))->assertForbidden();
+        $this->get(route('dokter.index'))->assertForbidden();
+        $this->get(route('apoteker.index'))->assertForbidden();
+        $this->get(route('kasir.index'))->assertForbidden();
+        $this->get(route('admin.roles.index'))->assertForbidden();
+        $this->get(route('admin.permissions.index'))->assertForbidden();
+        $this->get(route('admin.settings.index'))->assertForbidden();
+        $this->get(route('admin.audits.index'))->assertForbidden();
+        $this->get(route('admin.clinics.index'))->assertForbidden();
+
+        // 2. Super Admin: akses penuh semua modul platform & operasional, kecuali kredensial SATUSEHAT klinik
+        $superAdmin = User::where('email', 'superadmin@klinika.id')->firstOrFail();
+        $this->actingAs($superAdmin);
+        $this->get(route('admin.dashboard'))->assertOk();
+        $this->get(route('admin.roles.index'))->assertOk();
+        $this->get(route('admin.permissions.index'))->assertOk();
+        $this->get(route('admin.settings.index'))->assertOk();
+        $this->get(route('admin.audits.index'))->assertOk();
+        $this->get(route('admin.clinics.index'))->assertOk();
+        $this->get(route('polis.index'))->assertOk();
+        $this->get(route('practitioners.index'))->assertOk();
+        $this->get(route('perawat.index'))->assertOk();
+        $this->get(route('dokter.index'))->assertOk();
+        $this->get(route('apoteker.index'))->assertOk();
+        $this->get(route('kasir.index'))->assertOk();
+        $this->get(route('manajemen.index'))->assertOk();
+        $this->get(route('admin.satusehat.index'))->assertForbidden();
+
+        // 3. Perawat
+        $this->actingAs($makeUser('perawat'));
+        $this->get(route('perawat.index'))->assertOk();
+        $this->get(route('queues.index'))->assertOk();
+        $this->get(route('dokter.index'))->assertForbidden();
+        $this->get(route('apoteker.index'))->assertForbidden();
+        $this->get(route('kasir.index'))->assertForbidden();
+        $this->get(route('pendaftaran.dashboard'))->assertForbidden();
+        $this->get(route('polis.index'))->assertForbidden();
+        $this->get(route('manajemen.index'))->assertForbidden();
+        $this->get(route('admin.dashboard'))->assertForbidden();
+        $this->post(route('visits.store'), [])->assertForbidden();
+
+        // 4. Dokter
+        $this->actingAs($makeUser('dokter'));
+        $this->get(route('dokter.index'))->assertOk();
+        $this->get(route('queues.index'))->assertOk();
+        $this->get(route('perawat.index'))->assertForbidden();
+        $this->get(route('apoteker.index'))->assertForbidden();
+        $this->get(route('kasir.index'))->assertForbidden();
+        $this->get(route('pendaftaran.dashboard'))->assertForbidden();
+        $this->get(route('polis.index'))->assertForbidden();
+        $this->get(route('manajemen.index'))->assertForbidden();
+        $this->get(route('admin.dashboard'))->assertForbidden();
+        $this->post(route('visits.store'), [])->assertForbidden();
+
+        // 5. Pendaftaran
+        $this->actingAs($makeUser('pendaftaran'));
+        $this->get(route('pendaftaran.dashboard'))->assertOk();
+        $this->get(route('patients.index'))->assertOk();
+        $this->get(route('visits.index'))->assertOk();
+        $this->get(route('queues.index'))->assertOk();
+        $this->get(route('perawat.index'))->assertForbidden();
+        $this->get(route('dokter.index'))->assertForbidden();
+        $this->get(route('apoteker.index'))->assertForbidden();
+        $this->get(route('kasir.index'))->assertForbidden();
+        $this->get(route('polis.index'))->assertForbidden();
+        $this->get(route('manajemen.index'))->assertForbidden();
+        $this->get(route('admin.dashboard'))->assertForbidden();
+
+        // 6. Apoteker
+        $this->actingAs($makeUser('apoteker'));
+        $this->get(route('apoteker.index'))->assertOk();
+        $this->get(route('perawat.index'))->assertForbidden();
+        $this->get(route('dokter.index'))->assertForbidden();
+        $this->get(route('kasir.index'))->assertForbidden();
+        $this->get(route('pendaftaran.dashboard'))->assertForbidden();
+        $this->get(route('polis.index'))->assertForbidden();
+        $this->get(route('manajemen.index'))->assertForbidden();
+        $this->get(route('admin.dashboard'))->assertForbidden();
+        $this->get(route('queues.index'))->assertForbidden();
+
+        // 7. Kasir
+        $this->actingAs($makeUser('kasir'));
+        $this->get(route('kasir.index'))->assertOk();
+        $this->get(route('perawat.index'))->assertForbidden();
+        $this->get(route('dokter.index'))->assertForbidden();
+        $this->get(route('apoteker.index'))->assertForbidden();
+        $this->get(route('pendaftaran.dashboard'))->assertForbidden();
+        $this->get(route('polis.index'))->assertForbidden();
+        $this->get(route('manajemen.index'))->assertForbidden();
+        $this->get(route('admin.dashboard'))->assertForbidden();
+        $this->get(route('queues.index'))->assertForbidden();
+
+        // 8. Manajemen
+        $this->actingAs($makeUser('manajemen'));
+        $this->get(route('manajemen.index'))->assertOk();
+        $this->get(route('queues.index'))->assertOk();
+        $this->get(route('perawat.index'))->assertForbidden();
+        $this->get(route('dokter.index'))->assertForbidden();
+        $this->get(route('apoteker.index'))->assertForbidden();
+        $this->get(route('kasir.index'))->assertForbidden();
+        $this->get(route('pendaftaran.dashboard'))->assertForbidden();
+        $this->get(route('polis.index'))->assertForbidden();
+        $this->get(route('admin.dashboard'))->assertForbidden();
+        $this->post(route('visits.store'), [])->assertForbidden();
+    }
 }

@@ -26,7 +26,7 @@ class ManajemenTest extends TestCase
         parent::setUp();
         $this->seed(RbacSeeder::class);
     }
-    public function test_all_manajemen_pages_can_be_accessed_directly_without_authentication(): void
+    public function test_manajemen_pages_require_authorized_role_and_block_guests_and_other_roles(): void
     {
         $pages = [
             '/manajemen' => 'Laporan Klinik',
@@ -35,6 +35,20 @@ class ManajemenTest extends TestCase
             '/manajemen/farmasi' => 'Laporan Farmasi',
             '/manajemen/operasional' => 'Pemantauan Operasional Klinik',
         ];
+
+        foreach (array_keys($pages) as $url) {
+            $this->get($url)->assertRedirect(route('login'));
+        }
+
+        foreach (['pendaftaran', 'perawat', 'dokter', 'apoteker', 'kasir'] as $role) {
+            $staff = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
+            $staff->assignRole($role);
+            $this->actingAs($staff)->get('/manajemen')->assertForbidden();
+        }
+
+        $manajemenUser = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
+        $manajemenUser->assignRole('manajemen');
+        $this->actingAs($manajemenUser);
 
         foreach ($pages as $url => $heading) {
             $response = $this->get($url);
@@ -55,6 +69,10 @@ class ManajemenTest extends TestCase
 
     public function test_manajemen_filters_work_via_get_query_parameters(): void
     {
+        $manajemenUser = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
+        $manajemenUser->assignRole('manajemen');
+        $this->actingAs($manajemenUser);
+
         $this->get('/manajemen?period=30_hari')
             ->assertOk()
             ->assertSee('30 Hari Terakhir');
@@ -75,6 +93,10 @@ class ManajemenTest extends TestCase
 
     public function test_manajemen_routes_and_views_are_strictly_read_only(): void
     {
+        $manajemenUser = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
+        $manajemenUser->assignRole('manajemen');
+        $this->actingAs($manajemenUser);
+
         foreach (Route::getRoutes() as $route) {
             if (str_starts_with((string) $route->getName(), 'manajemen.')) {
                 $methods = $route->methods();

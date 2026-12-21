@@ -164,8 +164,8 @@ class SatuSehatSyncWorkflowTest extends TestCase
     {
         Http::fake([
             '*/accesstoken*' => Http::response(['access_token' => 'tok-kss-01', 'expires_in' => 1799], 200),
-            '*/Encounter' => Http::response(['resourceType' => 'Encounter', 'id' => 'ENC-KSS-99'], 201),
             '*/Encounter/ENC-KSS-99' => Http::response(['resourceType' => 'Encounter', 'id' => 'ENC-KSS-99'], 200),
+            '*/Encounter*' => Http::response(['resourceType' => 'Encounter', 'id' => 'ENC-KSS-99'], 201),
             '*/Observation' => Http::response(['resourceType' => 'Observation', 'id' => 'OBS-1'], 201),
             '*/Condition' => Http::response(['resourceType' => 'Condition', 'id' => 'COND-1'], 201),
             '*/Procedure' => Http::response(['resourceType' => 'Procedure', 'id' => 'PROC-1'], 201),

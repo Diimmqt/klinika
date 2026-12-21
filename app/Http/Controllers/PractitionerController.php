@@ -207,9 +207,18 @@ class PractitionerController extends Controller
             ->when($currentUserId, fn ($q) => $q->where('user_id', '!=', $currentUserId))
             ->pluck('user_id');
 
+        $professions = array_keys(Practitioner::PROFESSIONS);
+
         return User::query()
             ->where('klinik_id', User::activeClinicCode())
             ->whereNotIn('id', $takenUserIds)
+            ->where(function ($q) use ($professions, $currentUserId) {
+                $q->whereHas('roles', fn ($r) => $r->whereIn('name', $professions));
+                if ($currentUserId) {
+                    $q->orWhere('id', $currentUserId);
+                }
+            })
+            ->with('roles:name')
             ->orderBy('name')
             ->get(['id', 'name', 'email']);
     }

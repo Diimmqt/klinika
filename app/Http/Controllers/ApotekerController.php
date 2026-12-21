@@ -18,7 +18,8 @@ class ApotekerController extends Controller
 {
     private function authorize(): void
     {
-        abort_unless(auth()->user()?->hasAnyRole(['apoteker', 'super_admin', 'admin_klinik']), 403);
+        $user = auth()->user();
+        abort_unless($user && ($user->hasAnyRole(['apoteker', 'super_admin']) || $user->can('medicine.dispense')), 403);
     }
 
     /**

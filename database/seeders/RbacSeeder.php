@@ -89,12 +89,13 @@ class RbacSeeder extends Seeder
 
         Role::findByName('pendaftaran', 'web')->syncPermissions([
             'patient.view', 'patient.create', 'patient.update',
-            'visit.view', 'visit.create',
-            'queue.view', 'queue.create',
+            'visit.view', 'visit.create', 'visit.update', 'visit.cancel',
+            'queue.view', 'queue.create', 'queue.call',
         ]);
 
         Role::findByName('perawat', 'web')->syncPermissions([
-            'patient.view', 'visit.view', 'queue.view', 'queue.call', 'vital.create',
+            'patient.view', 'visit.view', 'queue.view', 'queue.call',
+            'vital.view', 'vital.create', 'vital.update', 'vital.finalize',
         ]);
 
         Role::findByName('dokter', 'web')->syncPermissions([
@@ -103,7 +104,7 @@ class RbacSeeder extends Seeder
         ]);
 
         Role::findByName('apoteker', 'web')->syncPermissions([
-            'patient.view', 'visit.view', 'medicine.dispense',
+            'patient.view', 'visit.view', 'medicine.view', 'medicine.create', 'medicine.dispense',
         ]);
 
         Role::findByName('kasir', 'web')->syncPermissions([
@@ -117,8 +118,9 @@ class RbacSeeder extends Seeder
         Role::findByName('admin_klinik', 'web')->syncPermissions([
             'user.view', 'user.create', 'user.update',
             'role.view', 'permission.view',
+            'master.view', 'master.create', 'master.update', 'master.delete',
             'patient.view', 'patient.create', 'patient.update',
-            'visit.view', 'visit.create',
+            'visit.view', 'visit.create', 'visit.update', 'visit.cancel',
             'queue.view', 'queue.create',
             'report.view',
         ]);

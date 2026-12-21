@@ -32,7 +32,20 @@ class StorePractitionerRequest extends FormRequest
             'practitioner_type' => ['required', 'string', Rule::in(array_keys(Practitioner::PROFESSIONS))],
             'poli_ids' => ['nullable', 'array'],
             'poli_ids.*' => ['integer', Rule::exists('polis', 'id')->where('klinik_id', $klinikId)],
-            'user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('klinik_id', $klinikId), Rule::unique('practitioners', 'user_id')->ignore($practitioner)],
+            'user_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('users', 'id')->where('klinik_id', $klinikId),
+                Rule::unique('practitioners', 'user_id')->ignore($practitioner),
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    $profession = (string) $this->input('practitioner_type');
+                    $user = User::with('roles:name')->find((int) $value);
+                    if ($user && ! $user->hasRole($profession)) {
+                        $label = Practitioner::PROFESSIONS[$profession] ?? $profession;
+                        $fail("Akun pengguna yang dipilih harus memiliki role {$label}.");
+                    }
+                },
+            ],
             'str_number' => ['nullable', 'string', 'max:100'],
             'sip_number' => ['nullable', 'string', 'max:100'],
             'satusehat_practitioner_id' => ['nullable', 'string', 'max:100'],

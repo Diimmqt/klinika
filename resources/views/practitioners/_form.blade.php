@@ -124,7 +124,12 @@
                 style="color:var(--klinika-text)">
             <option value="">-- Belum ditautkan --</option>
             @foreach($users as $u)
-                <option value="{{ $u->id }}" @selected((string) old('user_id', $practitioner->user_id ?? '') === (string) $u->id)>
+                @php
+                    $userRole = $u->roles->pluck('name')->intersect(array_keys($professions))->first() ?? '';
+                @endphp
+                <option value="{{ $u->id }}"
+                        data-role="{{ $userRole }}"
+                        @selected((string) old('user_id', $practitioner->user_id ?? '') === (string) $u->id)>
                     {{ $u->name }} ({{ $u->email }})
                 </option>
             @endforeach
@@ -208,3 +213,29 @@
         </button>
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const professionSelect = document.getElementById('practitioner_type');
+    const userSelect = document.getElementById('user_id');
+    if (!professionSelect || !userSelect) return;
+
+    function syncUserOptions() {
+        const profession = professionSelect.value;
+        Array.from(userSelect.options).forEach(function (opt) {
+            if (opt.value === '') return;
+            const match = profession !== '' && opt.dataset.role === profession;
+            opt.hidden = !match;
+            opt.disabled = !match;
+        });
+
+        const selected = userSelect.options[userSelect.selectedIndex];
+        if (selected && selected.value !== '' && selected.disabled) {
+            userSelect.value = '';
+        }
+    }
+
+    professionSelect.addEventListener('change', syncUserOptions);
+    syncUserOptions();
+});
+</script>

@@ -18,7 +18,8 @@ class DispenseController extends Controller
 {
     public function store(Request $request, Visit $visit): RedirectResponse
     {
-        abort_unless(auth()->user()?->hasAnyRole(['apoteker', 'super_admin', 'admin_klinik']), 403);
+        $user = auth()->user();
+        abort_unless($user && ($user->hasAnyRole(['apoteker', 'super_admin']) || $user->can('medicine.dispense')), 403);
 
         if (empty($visit->doctor_examination) || ($visit->doctor_examination['is_draft'] ?? false)) {
             return back()->with('error', 'Pemeriksaan dokter untuk kunjungan ini belum selesai.');

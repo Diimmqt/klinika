@@ -373,25 +373,7 @@
             </a>
             @endrole
 
-            @if(!auth()->check() && (request()->routeIs('polis.*') || request()->routeIs('practitioners.*')))
-            <a href="{{ route('polis.index') }}"
-               class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('polis.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
-                @if(request()->routeIs('polis.*'))
-                    <span class="text-sm font-bold leading-none"></span>
-                @endif
-                <span>Data poli</span>
-            </a>
-
-            <a href="{{ route('practitioners.index') }}"
-               class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('practitioners.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
-                @if(request()->routeIs('practitioners.*'))
-                    <span class="text-sm font-bold leading-none"></span>
-                @endif
-                <span>Tenaga kesehatan</span>
-            </a>
-            @endif
-
-            @if(auth()->user()?->hasRole('manajemen') || (!auth()->check() && request()->is('manajemen*')))
+            @role('manajemen')
             <a href="{{ route('manajemen.index') }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('manajemen.index') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -431,7 +413,8 @@
                 </svg>
                 <span>Operasional Klinik</span>
             </a>
-            @endif
+
+            @endrole
         </nav>
 
         <div class="p-4 border-t klinika-border space-y-3" style="background-color:#F4F7F8">

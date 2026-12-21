@@ -235,4 +235,35 @@ class PoliAndPractitionerTest extends TestCase
         $this->delete("/tenaga-kesehatan/{$nurse->id}")->assertRedirect(route('practitioners.index'));
         $this->assertDatabaseMissing('practitioners', ['id' => $nurse->id]);
     }
+
+    public function test_practitioner_user_linking_filters_by_profession_and_rejects_mismatched_role(): void
+    {
+        $this->actingAs($this->adminKlinik);
+
+        $dokterUser = User::factory()->create(['klinik_id' => 'KSS-01', 'name' => 'Akun Dokter Unlinked', 'is_active' => true]);
+        $dokterUser->assignRole('dokter');
+
+        $kasirUser = User::factory()->create(['klinik_id' => 'KSS-01', 'name' => 'Akun Kasir Unlinked', 'is_active' => true]);
+        $kasirUser->assignRole('kasir');
+
+        $this->get('/tenaga-kesehatan/create')
+            ->assertOk()
+            ->assertSee('data-role="dokter"', false)
+            ->assertSee($dokterUser->email)
+            ->assertDontSee($kasirUser->email);
+
+        $this->post('/tenaga-kesehatan', [
+            'name' => 'dr. Salah Role',
+            'practitioner_type' => 'dokter',
+            'user_id' => $kasirUser->id,
+            'is_active' => '1',
+        ])->assertSessionHasErrors('user_id');
+
+        $this->post('/tenaga-kesehatan', [
+            'name' => 'dr. Sesuai Role',
+            'practitioner_type' => 'dokter',
+            'user_id' => $dokterUser->id,
+            'is_active' => '1',
+        ])->assertRedirect();
+    }
 }

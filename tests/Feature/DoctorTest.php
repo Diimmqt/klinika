@@ -29,6 +29,7 @@ class DoctorTest extends TestCase
             'name' => 'dr. Andi Prasetyo',
             'email' => 'dokter@klinika.id',
             'password' => bcrypt('password'),
+            'is_active' => true,
         ]);
         Role::firstOrCreate(['name' => 'dokter', 'guard_name' => 'web']);
         $this->user->assignRole('dokter');

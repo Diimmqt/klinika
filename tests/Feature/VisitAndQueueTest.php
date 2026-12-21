@@ -28,6 +28,7 @@ class VisitAndQueueTest extends TestCase
             'name' => 'Petugas Pendaftaran',
             'email' => 'admin@klinika.id',
             'password' => bcrypt('password'),
+            'is_active' => true,
         ]);
 
         $this->poliUmum = Poli::create([
@@ -55,6 +56,8 @@ class VisitAndQueueTest extends TestCase
             'created_by' => $this->user->id,
         ]);
 
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'pendaftaran', 'guard_name' => 'web']);
+        $this->user->assignRole('pendaftaran');
         \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'patient.view']);
         $this->user->givePermissionTo('patient.view');
 

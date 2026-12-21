@@ -43,27 +43,6 @@ Route::post('/lupa-kata-sandi', [PasswordResetController::class, 'sendForgotEmai
 Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
 Route::post('/reset-password', [PasswordResetController::class, 'reset'])->name('password.update');
 
-// ── Role Manajemen (Read-only & langsung dapat diuji via URL) ─
-Route::prefix('manajemen')->name('manajemen.')->group(function () {
-    Route::get('/', [ManajemenController::class, 'index'])->name('index');
-    Route::get('/kunjungan', [ManajemenController::class, 'visits'])->name('visits');
-    Route::get('/transaksi', [ManajemenController::class, 'transactions'])->name('transactions');
-    Route::get('/farmasi', [ManajemenController::class, 'pharmacy'])->name('pharmacy');
-    Route::get('/operasional', [ManajemenController::class, 'operations'])->name('operations');
-});
-
-// ── Admin Klinik: Data Poli & Tenaga Kesehatan (langsung dapat diuji via URL) ─
-Route::resource('poli', PoliController::class)
-    ->names('polis')
-    ->parameters(['poli' => 'poli']);
-Route::patch('poli/{poli}/toggle-status', [PoliController::class, 'toggleStatus'])->name('polis.toggle-status');
-
-Route::resource('tenaga-kesehatan', PractitionerController::class)
-    ->names('practitioners')
-    ->parameters(['tenaga-kesehatan' => 'practitioner']);
-Route::patch('tenaga-kesehatan/{practitioner}/toggle-status', [PractitionerController::class, 'toggleStatus'])
-    ->name('practitioners.toggle-status');
-
 // ── Protected ────────────────────────────────────────────────
 Route::middleware('auth')->group(function () {
 
@@ -74,35 +53,69 @@ Route::middleware('auth')->group(function () {
 
     Route::post('patients/{patient}/cari-ihs', [PatientController::class, 'syncIhs'])->name('patients.sync-ihs');
     Route::resource('patients', PatientController::class);
-    Route::get('/patients/{patient}/visits/create', [VisitController::class, 'createForPatient'])->name('patients.visits.create');
 
-    Route::get('/visits/confirm', [VisitController::class, 'showConfirm'])->name('visits.confirm.show');
-    Route::post('/visits/confirm', [VisitController::class, 'confirm'])->name('visits.confirm');
-    Route::resource('visits', VisitController::class)->whereNumber('visit');
-    Route::get('/kunjungan', [VisitController::class, 'index']);
+    // Kunjungan (Visits) — dipisah berdasarkan aksi
+    Route::middleware('role_or_permission:pendaftaran|admin_klinik|super_admin|visit.create')->group(function () {
+        Route::get('/patients/{patient}/visits/create', [VisitController::class, 'createForPatient'])->name('patients.visits.create');
+        Route::get('/visits/create', [VisitController::class, 'create'])->name('visits.create');
+        Route::get('/visits/confirm', [VisitController::class, 'showConfirm'])->name('visits.confirm.show');
+        Route::post('/visits/confirm', [VisitController::class, 'confirm'])->name('visits.confirm');
+        Route::post('/visits', [VisitController::class, 'store'])->name('visits.store');
+    });
 
-    Route::get('queues', [QueueController::class, 'index'])->name('queues.index');
-    Route::patch('queues/{queue}/status', [QueueController::class, 'updateStatus'])->name('queues.update-status');
+    Route::middleware('role_or_permission:pendaftaran|perawat|dokter|apoteker|kasir|manajemen|admin_klinik|super_admin|visit.view')->group(function () {
+        Route::get('/visits', [VisitController::class, 'index'])->name('visits.index');
+        Route::get('/kunjungan', [VisitController::class, 'index']);
+        Route::get('/visits/{visit}', [VisitController::class, 'show'])->whereNumber('visit')->name('visits.show');
+    });
 
-    Route::prefix('pendaftaran')->name('pendaftaran.')->group(function () {
+    Route::middleware('role_or_permission:pendaftaran|admin_klinik|super_admin|visit.update')->group(function () {
+        Route::get('/visits/{visit}/edit', [VisitController::class, 'edit'])->whereNumber('visit')->name('visits.edit');
+        Route::match(['put', 'patch'], '/visits/{visit}', [VisitController::class, 'update'])->whereNumber('visit')->name('visits.update');
+    });
+
+    Route::delete('/visits/{visit}', [VisitController::class, 'destroy'])
+        ->whereNumber('visit')
+        ->middleware('role_or_permission:pendaftaran|admin_klinik|super_admin|visit.cancel|visit.delete')
+        ->name('visits.destroy');
+
+    // Antrean (Queues)
+    Route::get('queues', [QueueController::class, 'index'])
+        ->middleware('role_or_permission:pendaftaran|perawat|dokter|manajemen|admin_klinik|super_admin|queue.view')
+        ->name('queues.index');
+    Route::patch('queues/{queue}/status', [QueueController::class, 'updateStatus'])
+        ->middleware('role_or_permission:pendaftaran|perawat|dokter|admin_klinik|super_admin|queue.call|queue.create')
+        ->name('queues.update-status');
+
+    Route::prefix('pendaftaran')->name('pendaftaran.')->middleware('role:pendaftaran|admin_klinik|super_admin')->group(function () {
         Route::get('/', [PendaftaranController::class, 'dashboard'])->name('dashboard');
     });
 
-    Route::post('apoteker/kunjungan/{visit}/serahkan', [DispenseController::class, 'store'])->name('apoteker.dispense');
-
+    // Master Data Poli & Tenaga Kesehatan (khusus Admin Klinik & Super Admin)
     Route::middleware('role:super_admin|admin_klinik')->group(function () {
+        Route::resource('poli', PoliController::class)
+            ->names('polis')
+            ->parameters(['poli' => 'poli']);
+        Route::patch('poli/{poli}/toggle-status', [PoliController::class, 'toggleStatus'])->name('polis.toggle-status');
         Route::post('poli/{poli}/sync-satusehat', [PoliController::class, 'syncSatusehat'])->name('polis.sync-satusehat');
-        Route::post('tenaga-kesehatan/{practitioner}/sync-satusehat', [PractitionerController::class, 'syncSatusehat'])->name('practitioners.sync-satusehat');
+
+        Route::resource('tenaga-kesehatan', PractitionerController::class)
+            ->names('practitioners')
+            ->parameters(['tenaga-kesehatan' => 'practitioner']);
+        Route::patch('tenaga-kesehatan/{practitioner}/toggle-status', [PractitionerController::class, 'toggleStatus'])
+            ->name('practitioners.toggle-status');
+        Route::post('tenaga-kesehatan/{practitioner}/sync-satusehat', [PractitionerController::class, 'syncSatusehat'])
+            ->name('practitioners.sync-satusehat');
     });
 
-    Route::prefix('perawat')->name('perawat.')->group(function () {
+    Route::prefix('perawat')->name('perawat.')->middleware('role_or_permission:perawat|super_admin|vital.create')->group(function () {
         Route::get('/', [NurseController::class, 'index'])->name('index');
         Route::get('queue', [NurseController::class, 'queue'])->name('queue');
         Route::get('examination/{queue}', [NurseController::class, 'examination'])->name('examination');
         Route::post('examination/{queue}', [NurseController::class, 'storeExamination'])->name('examination.store');
     });
 
-    Route::prefix('dokter')->name('dokter.')->group(function () {
+    Route::prefix('dokter')->name('dokter.')->middleware('role_or_permission:dokter|super_admin|medical_record.create|prescription.create')->group(function () {
         Route::get('/', [DoctorController::class, 'index'])->name('index');
         Route::get('queue', [DoctorController::class, 'queue'])->name('queue');
         Route::get('examination/{queue}', [DoctorController::class, 'examination'])->name('examination');
@@ -110,7 +123,7 @@ Route::middleware('auth')->group(function () {
         Route::get('patient/{patient}/rme', [DoctorController::class, 'rme'])->name('rme');
     });
 
-    Route::prefix('kasir')->name('kasir.')->group(function () {
+    Route::prefix('kasir')->name('kasir.')->middleware('role_or_permission:kasir|super_admin|invoice.create|payment.create')->group(function () {
         Route::get('/', [CashierController::class, 'index'])->name('index');
         Route::get('/invoices', [CashierController::class, 'invoices'])->name('invoices');
         Route::get('/penyusunan-tagihan', [CashierController::class, 'createBilling'])->name('billing.create');
@@ -124,20 +137,32 @@ Route::middleware('auth')->group(function () {
         Route::post('/rekap-kas/tutup-shift', [CashierController::class, 'tutupShift'])->name('tutup-shift');
     });
 
-    Route::prefix('apoteker')->name('apoteker.')->group(function () {
-        Route::get('/', [ApotekerController::class, 'index'])->name('index');
-        Route::get('/resep', [ApotekerController::class, 'resepIndex'])->name('resep.index');
-        Route::get('/resep/{rx}', [ApotekerController::class, 'resepShow'])->name('resep.show');
-        Route::post('/resep/{visit}/status', [ApotekerController::class, 'updateResepStatus'])->name('resep.status');
-        Route::get('/obat', [ApotekerController::class, 'obatIndex'])->name('obat.index');
-        Route::post('/obat', [ApotekerController::class, 'obatStore'])->name('obat.store');
-        Route::get('/stok', [ApotekerController::class, 'stokIndex'])->name('stok.index');
-        Route::post('/stok', [ApotekerController::class, 'stokStore'])->name('stok.store');
+    Route::middleware('role_or_permission:apoteker|super_admin|medicine.dispense')->group(function () {
+        Route::post('apoteker/kunjungan/{visit}/serahkan', [DispenseController::class, 'store'])->name('apoteker.dispense');
+
+        Route::prefix('apoteker')->name('apoteker.')->group(function () {
+            Route::get('/', [ApotekerController::class, 'index'])->name('index');
+            Route::get('/resep', [ApotekerController::class, 'resepIndex'])->name('resep.index');
+            Route::get('/resep/{rx}', [ApotekerController::class, 'resepShow'])->name('resep.show');
+            Route::post('/resep/{visit}/status', [ApotekerController::class, 'updateResepStatus'])->name('resep.status');
+            Route::get('/obat', [ApotekerController::class, 'obatIndex'])->name('obat.index');
+            Route::post('/obat', [ApotekerController::class, 'obatStore'])->name('obat.store');
+            Route::get('/stok', [ApotekerController::class, 'stokIndex'])->name('stok.index');
+            Route::post('/stok', [ApotekerController::class, 'stokStore'])->name('stok.store');
+        });
+    });
+
+    // Role Manajemen (Read-only laporan & pemantauan)
+    Route::prefix('manajemen')->name('manajemen.')->middleware('role_or_permission:manajemen|admin_klinik|super_admin|report.view')->group(function () {
+        Route::get('/', [ManajemenController::class, 'index'])->name('index');
+        Route::get('/kunjungan', [ManajemenController::class, 'visits'])->name('visits');
+        Route::get('/transaksi', [ManajemenController::class, 'transactions'])->name('transactions');
+        Route::get('/farmasi', [ManajemenController::class, 'pharmacy'])->name('pharmacy');
+        Route::get('/operasional', [ManajemenController::class, 'operations'])->name('operations');
     });
 
     Route::prefix('admin')->name('admin.')->middleware('role:super_admin|admin_klinik')->group(function () {
         Route::get('/', [SuperAdminController::class, 'index'])->name('dashboard');
-        Route::post('/switch-clinic', [UserController::class, 'switchClinic'])->name('switch-clinic');
         Route::get('/operasional', [AdminKlinikController::class, 'operasional'])->name('operasional');
         Route::get('/master/jadwal-dokter', [AdminKlinikController::class, 'jadwalDokter'])->name('master.jadwal-dokter');
         Route::post('/master/jadwal-dokter', [AdminKlinikController::class, 'updateJadwalDokter'])->name('master.jadwal-dokter.update');
@@ -146,20 +171,29 @@ Route::middleware('auth')->group(function () {
         Route::get('users/{user}/deactivate', [UserController::class, 'deactivate'])->name('users.deactivate');
         Route::post('users/{user}/activate', [UserController::class, 'activate'])->name('users.activate');
         Route::resource('users', UserController::class);
-        Route::resource('roles', RoleController::class);
-        Route::resource('permissions', PermissionController::class)->except(['show']);
-        Route::get('audits', [AuditController::class, 'index'])->name('audits.index');
-        Route::get('clinics', [ClinicSatusehatController::class, 'clinicsIndex'])->name('clinics.index');
-        Route::post('clinics', [ClinicSatusehatController::class, 'clinicsStore'])->name('clinics.store');
-        Route::post('clinics/{clinic}/manage', [ClinicSatusehatController::class, 'clinicsManage'])->name('clinics.manage');
-        Route::get('satusehat', [ClinicSatusehatController::class, 'satusehatIndex'])->name('satusehat.index');
-        Route::put('satusehat', [ClinicSatusehatController::class, 'satusehatUpdate'])->name('satusehat.update');
-        Route::post('satusehat/test', [ClinicSatusehatController::class, 'satusehatTest'])->name('satusehat.test');
-        Route::post('satusehat/sync-locations', [ClinicSatusehatController::class, 'satusehatSyncLocations'])->name('satusehat.sync-locations');
-        Route::post('satusehat/sync-pending', [ClinicSatusehatController::class, 'satusehatSyncPending'])->name('satusehat.sync-pending');
-        Route::post('satusehat/logs/{log}/retry', [ClinicSatusehatController::class, 'satusehatRetryLog'])->name('satusehat.retry');
-        Route::post('satusehat/visits/{visit}/retry', [ClinicSatusehatController::class, 'satusehatRetryVisit'])->name('satusehat.retry-visit');
-        Route::get('settings', [SettingController::class, 'index'])->name('settings.index');
-        Route::post('settings', [SettingController::class, 'update'])->name('settings.update');
+
+        // Khusus Super Admin (pemilik platform & lintas klinik)
+        Route::middleware('role:super_admin')->group(function () {
+            Route::post('/switch-clinic', [UserController::class, 'switchClinic'])->name('switch-clinic');
+            Route::resource('roles', RoleController::class);
+            Route::resource('permissions', PermissionController::class)->except(['show']);
+            Route::get('audits', [AuditController::class, 'index'])->name('audits.index');
+            Route::get('clinics', [ClinicSatusehatController::class, 'clinicsIndex'])->name('clinics.index');
+            Route::post('clinics', [ClinicSatusehatController::class, 'clinicsStore'])->name('clinics.store');
+            Route::post('clinics/{clinic}/manage', [ClinicSatusehatController::class, 'clinicsManage'])->name('clinics.manage');
+            Route::get('settings', [SettingController::class, 'index'])->name('settings.index');
+            Route::post('settings', [SettingController::class, 'update'])->name('settings.update');
+        });
+
+        // Khusus Admin Klinik (kredensial & sinkronisasi SATUSEHAT milik fasyankesnya)
+        Route::middleware('role:admin_klinik')->group(function () {
+            Route::get('satusehat', [ClinicSatusehatController::class, 'satusehatIndex'])->name('satusehat.index');
+            Route::put('satusehat', [ClinicSatusehatController::class, 'satusehatUpdate'])->name('satusehat.update');
+            Route::post('satusehat/test', [ClinicSatusehatController::class, 'satusehatTest'])->name('satusehat.test');
+            Route::post('satusehat/sync-locations', [ClinicSatusehatController::class, 'satusehatSyncLocations'])->name('satusehat.sync-locations');
+            Route::post('satusehat/sync-pending', [ClinicSatusehatController::class, 'satusehatSyncPending'])->name('satusehat.sync-pending');
+            Route::post('satusehat/logs/{log}/retry', [ClinicSatusehatController::class, 'satusehatRetryLog'])->name('satusehat.retry');
+            Route::post('satusehat/visits/{visit}/retry', [ClinicSatusehatController::class, 'satusehatRetryVisit'])->name('satusehat.retry-visit');
+        });
     });
 });

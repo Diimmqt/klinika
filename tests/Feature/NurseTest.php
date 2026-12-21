@@ -29,6 +29,7 @@ class NurseTest extends TestCase
             'name' => 'Ns. Maya Putri',
             'email' => 'perawat@klinika.id',
             'password' => bcrypt('password'),
+            'is_active' => true,
         ]);
         Role::firstOrCreate(['name' => 'perawat', 'guard_name' => 'web']);
         $this->user->assignRole('perawat');
