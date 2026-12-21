@@ -30,6 +30,15 @@ class LandingPageTest extends TestCase
         $response->assertSee(route('landing.contact'), false);
         $response->assertSee(route('login'), false);
 
+        // Role strip & hover-reveal portrait images (Admin & Manajemen disatukan memakai manajemen.jpeg)
+        foreach (['Pendaftaran', 'Perawat', 'Dokter', 'Apoteker', 'Kasir', 'Admin &amp; Manajemen'] as $roleLabel) {
+            $response->assertSee($roleLabel, false);
+        }
+        foreach (['pendaftaran.jpeg', 'perawat.jpeg', 'dokter.jpeg', 'apoteker.jpeg', 'kasir.jpeg', 'manajemen.jpeg'] as $imgFile) {
+            $response->assertSee("images/landing/roles/{$imgFile}", false);
+        }
+        $response->assertDontSee('images/landing/roles/admin.jpeg', false);
+
         if (! Route::has('register')) {
             $response->assertDontSee('/register', false);
         }

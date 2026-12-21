@@ -172,4 +172,41 @@ export function initLandingPage() {
 
         revealNodes.forEach((node) => observer.observe(node));
     }
+
+    // 6. Staggered scroll choreography & click-to-preview for role cards
+    const roleGrid = document.querySelector('[data-role-reveal-group]');
+    if (roleGrid) {
+        if (prefersReducedMotion || !('IntersectionObserver' in window)) {
+            roleGrid.classList.add('is-revealed');
+        } else {
+            const roleObserver = new IntersectionObserver(
+                (entries, obs) => {
+                    entries.forEach((entry) => {
+                        if (entry.isIntersecting) {
+                            roleGrid.classList.add('is-revealed');
+                            obs.unobserve(entry.target);
+                        }
+                    });
+                },
+                { threshold: 0.15, rootMargin: '0px 0px -40px 0px' }
+            );
+            roleObserver.observe(roleGrid);
+        }
+
+        roleGrid.querySelectorAll('[data-role-card]').forEach((card) => {
+            card.addEventListener('click', () => {
+                const previewTab = card.dataset.rolePreviewTab;
+                if (previewTab) {
+                    activatePreviewTab(previewTab);
+                    document.getElementById('preview-dashboard')?.scrollIntoView({
+                        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+                    });
+                } else {
+                    document.getElementById('alur-pelayanan')?.scrollIntoView({
+                        behavior: prefersReducedMotion ? 'auto' : 'smooth',
+                    });
+                }
+            });
+        });
+    }
 }

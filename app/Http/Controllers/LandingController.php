@@ -27,12 +27,60 @@ class LandingController extends Controller
         ];
 
         $teamRoles = [
-            'Pendaftaran',
-            'Perawat',
-            'Dokter',
-            'Apoteker',
-            'Kasir',
-            'Admin & Manajemen',
+            [
+                'key' => 'pendaftaran',
+                'label' => 'Pendaftaran',
+                'badge' => '01 • Loket',
+                'summary' => 'Registrasi pasien, nomor RM, & antrean poli otomatis.',
+                'image' => 'images/landing/roles/pendaftaran.jpeg',
+                'position' => '50% 15%',
+                'preview_tab' => 'pendaftaran',
+            ],
+            [
+                'key' => 'perawat',
+                'label' => 'Perawat',
+                'badge' => '02 • Triase',
+                'summary' => 'Pemeriksaan awal, tanda vital, & kesiapan pasien.',
+                'image' => 'images/landing/roles/perawat.jpeg',
+                'position' => '50% 12%',
+                'preview_tab' => '',
+            ],
+            [
+                'key' => 'dokter',
+                'label' => 'Dokter',
+                'badge' => '03 • Medis',
+                'summary' => 'Riwayat RME, SOAP, diagnosis ICD-10, & resep obat.',
+                'image' => 'images/landing/roles/dokter.jpeg',
+                'position' => '50% 18%',
+                'preview_tab' => 'dokter',
+            ],
+            [
+                'key' => 'apoteker',
+                'label' => 'Apoteker',
+                'badge' => '04 • Farmasi',
+                'summary' => 'Verifikasi resep final, penyerahan obat, & mutasi stok.',
+                'image' => 'images/landing/roles/apoteker.jpeg',
+                'position' => '50% 14%',
+                'preview_tab' => 'apoteker',
+            ],
+            [
+                'key' => 'kasir',
+                'label' => 'Kasir',
+                'badge' => '05 • Kasir',
+                'summary' => 'Invoice otomatis, pembayaran, kwitansi, & rekap shift.',
+                'image' => 'images/landing/roles/kasir.jpeg',
+                'position' => '50% 34%',
+                'preview_tab' => 'kasir',
+            ],
+            [
+                'key' => 'admin-manajemen',
+                'label' => 'Admin & Manajemen',
+                'badge' => '06 • Kendali',
+                'summary' => 'Master data, hak akses RBAC, SATUSEHAT, & laporan.',
+                'image' => 'images/landing/roles/manajemen.jpeg',
+                'position' => '50% 14%',
+                'preview_tab' => 'admin',
+            ],
         ];
 
         $features = [
