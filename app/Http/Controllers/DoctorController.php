@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\SyncSatuSehat;
 use App\Models\Invoice;
+use App\Models\Medicine;
 use App\Models\Patient;
 use App\Models\Poli;
 use App\Models\Practitioner;
@@ -197,6 +198,17 @@ class DoctorController extends Controller
             ['code' => 'H10.9', 'name' => 'Conjunctivitis, unspecified'],
         ];
 
+        $commonIcd9 = [
+            ['code' => '89.03', 'name' => 'Konsultasi Medis & KIE'],
+            ['code' => '89.7', 'name' => 'Pemeriksaan Fisik Lanjutan'],
+            ['code' => '93.94', 'name' => 'Nebulisasi'],
+            ['code' => '93.57', 'name' => 'Perawatan Luka Sederhana'],
+            ['code' => '99.29', 'name' => 'Injeksi Intramuskular'],
+            ['code' => '90.59', 'name' => 'Pemeriksaan GDS Point of Care'],
+            ['code' => '96.52', 'name' => 'Ekstraksi Cerumen'],
+        ];
+        $medicines = Medicine::where('is_active', true)->orderBy('name')->get(['id', 'name', 'strength', 'kfa_code']);
+
         return view('doctor.examination', compact(
             'queue',
             'patient',
@@ -208,7 +220,9 @@ class DoctorController extends Controller
             'diagnoses',
             'actions',
             'prescriptions',
-            'commonIcd10'
+            'commonIcd10',
+            'commonIcd9',
+            'medicines'
         ));
     }
 
@@ -232,6 +246,7 @@ class DoctorController extends Controller
                 'diagnosis_type' => 'nullable|array',
                 'diagnosis_notes' => 'nullable|array',
                 'actions' => 'nullable|array',
+                'actions.*.code' => 'nullable|string|max:20',
                 'actions.*.name' => 'nullable|string|max:255',
                 'actions.*.notes' => 'nullable|string|max:500',
                 'prescriptions' => 'nullable|array',
@@ -296,6 +311,7 @@ class DoctorController extends Controller
                         $name = trim((string) ($act['name'] ?? ''));
                         if ($name !== '') {
                             $actionsList[] = [
+                                'code' => trim((string) ($act['code'] ?? '')),
                                 'name' => $name,
                                 'notes' => trim((string) ($act['notes'] ?? '')),
                             ];
@@ -303,16 +319,22 @@ class DoctorController extends Controller
                     }
                 }
 
-                // Susun resep obat
+                // Susun resep obat (otomatis tarik kfa_code dari katalog obat klinik bila dikosongkan)
                 $prescriptionsList = [];
                 $rawPrescriptions = $request->input('prescriptions', []);
+                $klinikId = (string) $queue->visit->klinik_id;
                 if (is_array($rawPrescriptions)) {
                     foreach ($rawPrescriptions as $rx) {
                         $medName = trim((string) ($rx['medicine_name'] ?? ''));
                         if ($medName !== '') {
+                            $kfaCode = trim((string) ($rx['kfa_code'] ?? ''));
+                            if ($kfaCode === '') {
+                                $kfaCode = (string) (Invoice::findMatchingMedicine($klinikId, ['medicine_name' => $medName])?->kfa_code ?? '');
+                            }
+
                             $prescriptionsList[] = [
                                 'medicine_name' => $medName,
-                                'kfa_code' => trim((string) ($rx['kfa_code'] ?? '')),
+                                'kfa_code' => $kfaCode,
                                 'dose' => trim((string) ($rx['dose'] ?? '')),
                                 'frequency' => trim((string) ($rx['frequency'] ?? '')),
                                 'instruction' => trim((string) ($rx['instruction'] ?? '')),
