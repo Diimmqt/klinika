@@ -14,7 +14,11 @@
                 {{ $polis->firstWhere('id', $poliId)?->name ?? 'Poli Umum' }} • Nomor antrean tetap sepanjang kunjungan.
             </p>
         </div>
-        <div>
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('queues.display') }}" target="_blank" rel="noopener"
+               class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors">
+                <span>Layar TV Antrean</span>
+            </a>
             <a href="{{ route('perawat.index') }}" 
                class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">
                 <span>← Kembali ke Dashboard</span>

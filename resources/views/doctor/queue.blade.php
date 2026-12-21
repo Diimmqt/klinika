@@ -20,10 +20,16 @@
             <h2 class="text-xl font-bold" style="color:var(--klinika-text)">Antrean pasien dokter</h2>
             <p class="text-sm klinika-muted mt-0.5">Monitoring antrean konsultasi medis, pemanggilan pasien, dan riwayat pemeriksaan poli.</p>
         </div>
-        <a href="{{ route('dokter.index') }}"
-           class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border klinika-border text-sm font-semibold transition-colors hover:bg-slate-50 shrink-0" style="color:var(--klinika-text)">
-            &larr; Kembali ke dashboard
-        </a>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+            <a href="{{ route('queues.display') }}" target="_blank" rel="noopener"
+               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border klinika-border bg-white text-sm font-semibold transition-colors hover:bg-slate-50" style="color:var(--klinika-primary)">
+                Layar TV Antrean
+            </a>
+            <a href="{{ route('dokter.index') }}"
+               class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border klinika-border text-sm font-semibold transition-colors hover:bg-slate-50 shrink-0" style="color:var(--klinika-text)">
+                &larr; Kembali ke dashboard
+            </a>
+        </div>
     </div>
 
     {{-- 4 Stat Cards --}}

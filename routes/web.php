@@ -27,11 +27,13 @@ use App\Http\Controllers\QueueController;
 use App\Http\Controllers\VisitController;
 use Illuminate\Support\Facades\Route;
 
-// ── Public Landing Page ──────────────────────────────────────
+// ── Public Landing Page & Display TV Antrean ─────────────────
 Route::get('/', [LandingController::class, 'index'])->name('landing');
 Route::post('/kontak', [LandingController::class, 'submitContact'])
     ->middleware('throttle:5,1')
     ->name('landing.contact');
+Route::get('/display-antrean', [QueueController::class, 'display'])->name('queues.display');
+Route::get('/display-antrean/data', [QueueController::class, 'displayData'])->name('queues.display.data');
 
 // ── Auth ─────────────────────────────────────────────────────
 Route::get('/activate-account/{user}', ActivateAccountController::class)->name('account.activate');
