@@ -50,6 +50,10 @@ class User extends Authenticatable
         'last_login_at',
     ];
 
+    protected $attributes = [
+        'is_active' => true,
+    ];
+
     /**
      * @var list<string>
      */

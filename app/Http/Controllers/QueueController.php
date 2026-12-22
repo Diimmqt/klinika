@@ -14,16 +14,30 @@ use Illuminate\View\View;
 
 class QueueController extends Controller
 {
+    private function authorizeQueueAccess(bool $canMutate = false): void
+    {
+        $user = auth()->user();
+        $allowedRoles = $canMutate
+            ? ['super_admin', 'admin_klinik', 'pendaftaran', 'perawat', 'dokter']
+            : ['super_admin', 'admin_klinik', 'pendaftaran', 'perawat', 'dokter', 'manajemen'];
+        $permission = $canMutate ? 'queue.call' : 'queue.view';
+
+        abort_unless($user && ($user->hasAnyRole($allowedRoles) || $user->can($permission)), 403);
+    }
+
     /**
      * Display the clinic queue monitor and management list.
      */
     public function index(Request $request): View
     {
+        $this->authorizeQueueAccess();
+
         $date = $request->input('date', date('Y-m-d'));
         $poliId = $request->input('poli_id');
         $status = $request->input('status');
 
         $query = Queue::with(['visit.patient', 'poli', 'statusLogs'])
+            ->whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))
             ->whereDate('queue_date', $date);
 
         if ($poliId) {
@@ -36,7 +50,8 @@ class QueueController extends Controller
 
         $queues = $query->orderBy('queue_number', 'asc')->paginate(15)->withQueryString();
 
-        $allQueuesToday = Queue::whereDate('queue_date', $date);
+        $allQueuesToday = Queue::whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))
+            ->whereDate('queue_date', $date);
         if ($poliId) {
             $allQueuesToday->where('poli_id', $poliId);
         }
@@ -54,14 +69,22 @@ class QueueController extends Controller
 
         $activePerPoli = [];
         foreach ($polis as $poli) {
-            $currentCalling = Queue::where('poli_id', $poli->id)
+            $currentCalling = Queue::with(['visit.patient'])
+                ->where('poli_id', $poli->id)
                 ->whereDate('queue_date', $date)
+                ->whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))
                 ->whereIn('status', ['dipanggil', 'sedang_dilayani'])
-                ->orderBy('updated_at', 'desc')
+                ->withMax('statusLogs', 'id')
+                ->orderByRaw("CASE WHEN status = 'dipanggil' THEN 1 ELSE 0 END DESC")
+                ->orderByDesc('status_logs_max_id')
+                ->orderByDesc('updated_at')
+                ->orderByDesc('id')
                 ->first();
 
-            $nextWaiting = Queue::where('poli_id', $poli->id)
+            $nextWaiting = Queue::with(['visit.patient'])
+                ->where('poli_id', $poli->id)
                 ->whereDate('queue_date', $date)
+                ->whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))
                 ->where('status', 'menunggu')
                 ->orderBy('queue_number', 'asc')
                 ->first();
@@ -80,16 +103,23 @@ class QueueController extends Controller
      */
     public function updateStatus(Request $request, Queue $queue): RedirectResponse
     {
+        $this->authorizeQueueAccess(true);
+
         $request->validate([
             'status' => 'required|in:menunggu,dipanggil,sedang_dilayani,selesai',
         ]);
 
+        if ($queue->visit?->status === 'cancelled') {
+            return back()->with('error', 'Kunjungan untuk antrean ini sudah dibatalkan.');
+        }
+
         try {
             $queue->updateStatus($request->status, auth()->id());
+            $patientName = $queue->visit?->patient?->name ?? 'Pasien';
 
-            return back()->with('success', "Status antrean {$queue->queue_code} ({$queue->visit->patient->name}) berhasil diubah menjadi: {$queue->status_label}.");
-        } catch (\Throwable $e) {
-            return back()->with('error', 'Gagal mengubah status antrean: ' . $e->getMessage());
+            return back()->with('success', "Status antrean {$queue->queue_code} ({$patientName}) berhasil diubah menjadi: {$queue->status_label}.");
+        } catch (\Throwable) {
+            return back()->with('error', 'Gagal mengubah status antrean.');
         }
     }
 
@@ -102,7 +132,9 @@ class QueueController extends Controller
         $clinicCode = $this->resolveDisplayClinic($request, $clinicOptions);
         $clinicInfo = $clinicOptions[$clinicCode] ?? reset($clinicOptions) ?: Clinic::DEFAULTS['KSS-01'];
         $canSwitchClinic = ! auth()->check() || auth()->user()?->hasRole('super_admin');
-        $initialData = $this->buildDisplayPayload($clinicCode);
+        $poliOptions = Poli::forClinic($clinicCode)->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name', 'queue_prefix']);
+        $selectedPoli = $this->resolveDisplayPoli($request, $poliOptions);
+        $initialData = $this->buildDisplayPayload($clinicCode, $selectedPoli, $poliOptions);
 
         return response()
             ->view('queues.display', [
@@ -110,11 +142,14 @@ class QueueController extends Controller
                 'clinicInfo' => $clinicInfo,
                 'clinicOptions' => $clinicOptions,
                 'canSwitchClinic' => $canSwitchClinic,
+                'poliOptions' => $poliOptions,
+                'selectedPoli' => $selectedPoli,
                 'isAuthenticated' => auth()->check(),
                 'initialData' => $initialData,
             ])
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate')
-            ->header('X-Frame-Options', 'SAMEORIGIN');
+            ->header('X-Frame-Options', 'SAMEORIGIN')
+            ->header('X-Content-Type-Options', 'nosniff');
     }
 
     /**
@@ -123,11 +158,33 @@ class QueueController extends Controller
     public function displayData(Request $request): JsonResponse
     {
         $clinicCode = $this->resolveDisplayClinic($request, Clinic::options());
+        $poliOptions = Poli::forClinic($clinicCode)->where('is_active', true)->orderBy('name')->get(['id', 'code', 'name', 'queue_prefix']);
+        $selectedPoli = $this->resolveDisplayPoli($request, $poliOptions);
 
         return response()
-            ->json($this->buildDisplayPayload($clinicCode))
+            ->json($this->buildDisplayPayload($clinicCode, $selectedPoli, $poliOptions))
             ->header('Cache-Control', 'no-store, no-cache, must-revalidate')
-            ->header('Pragma', 'no-cache');
+            ->header('Pragma', 'no-cache')
+            ->header('X-Content-Type-Options', 'nosniff');
+    }
+
+    /**
+     * @param  \Illuminate\Support\Collection<int, Poli>  $poliOptions
+     */
+    private function resolveDisplayPoli(Request $request, \Illuminate\Support\Collection $poliOptions): ?Poli
+    {
+        $requested = trim((string) $request->input('poli', $request->input('poli_id', '')));
+        if ($requested === '') {
+            return null;
+        }
+
+        if (ctype_digit($requested)) {
+            return $poliOptions->firstWhere('id', (int) $requested);
+        }
+
+        $upper = strtoupper($requested);
+
+        return $poliOptions->first(fn (Poli $p) => strtoupper((string) $p->code) === $upper);
     }
 
     /**
@@ -155,15 +212,19 @@ class QueueController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function buildDisplayPayload(string $clinicCode): array
+    private function buildDisplayPayload(string $clinicCode, ?Poli $selectedPoli = null, ?\Illuminate\Support\Collection $poliOptions = null): array
     {
         $today = date('Y-m-d');
         $isAuthenticated = auth()->check();
 
-        $polis = Poli::forClinic($clinicCode)
+        $allPolis = $poliOptions ?? Poli::forClinic($clinicCode)
             ->where('is_active', true)
             ->orderBy('name')
             ->get(['id', 'code', 'name', 'queue_prefix']);
+
+        $polis = $selectedPoli
+            ? $allPolis->where('id', $selectedPoli->id)->values()
+            : $allPolis;
 
         $queues = Queue::forClinic($clinicCode)
             ->with([
@@ -171,6 +232,8 @@ class QueueController extends Controller
                 'visit.patient' => fn ($q) => $q->withoutGlobalScope('clinic'),
                 'poli' => fn ($q) => $q->withoutGlobalScope('clinic'),
             ])
+            ->withMax('statusLogs', 'id')
+            ->when($selectedPoli, fn ($q) => $q->where('poli_id', $selectedPoli->id))
             ->whereDate('queue_date', $today)
             ->whereHas('visit', fn ($q) => $q->withoutGlobalScope('clinic')->where('status', '!=', 'cancelled'))
             ->orderBy('queue_number', 'asc')
@@ -191,8 +254,26 @@ class QueueController extends Controller
                 ->latest('id')
                 ->first();
 
+        $essentialLogs = $queues->isEmpty()
+            ? collect()
+            : QueueStatusLog::query()
+                ->whereIn('queue_id', $queues->pluck('id'))
+                ->where(function ($q) {
+                    $q->where('to_status', 'dipanggil')
+                        ->orWhere(function ($sub) {
+                            $sub->where('from_status', 'menunggu')
+                                ->where('to_status', 'sedang_dilayani');
+                        });
+                })
+                ->latest('id')
+                ->limit(10)
+                ->get()
+                ->reverse()
+                ->values();
+
         $latestEventId = (int) ($latestLog?->id ?? 0);
         $latestCallId = (int) ($latestCallLog?->id ?? 0);
+        $latestEssentialLogId = (int) ($essentialLogs->last()?->id ?? 0);
 
         $formatQueue = function (Queue $q) use ($isAuthenticated): array {
             $visit = $q->visit;
@@ -213,7 +294,7 @@ class QueueController extends Controller
                 'tone' => $tone,
                 'patient_masked' => $maskedName,
                 'patient_name' => $isAuthenticated ? $rawName : $maskedName,
-                'called_at' => $q->called_at?->timezone(config('app.timezone'))->format('H.i'),
+                'called_at' => $q->called_at?->timezone('Asia/Jakarta')->format('H.i'),
                 'updated_ts' => $q->updated_at?->timestamp ?? 0,
             ];
         };
@@ -223,7 +304,7 @@ class QueueController extends Controller
         $spotlightQueue = $queues
             ->where('status', 'dipanggil')
             ->sortByDesc(fn (Queue $q) => [
-                $latestLog && $latestLog->queue_id === $q->id ? $latestLog->id : 0,
+                (int) ($q->status_logs_max_id ?? 0),
                 $q->called_at?->timestamp ?? 0,
                 $q->updated_at?->timestamp ?? 0,
                 $q->id,
@@ -232,7 +313,7 @@ class QueueController extends Controller
             ?? $queues
                 ->where('status', 'sedang_dilayani')
                 ->sortByDesc(fn (Queue $q) => [
-                    $latestLog && $latestLog->queue_id === $q->id ? $latestLog->id : 0,
+                    (int) ($q->status_logs_max_id ?? 0),
                     $q->started_at?->timestamp ?? 0,
                     $q->updated_at?->timestamp ?? 0,
                     $q->id,
@@ -241,15 +322,17 @@ class QueueController extends Controller
 
         $spotlight = $spotlightQueue ? $formatted->get($spotlightQueue->id) : null;
 
-        $poliCards = $polis->map(function (Poli $poli) use ($queues, $formatted, $latestLog) {
+        $poliCards = $polis->map(function (Poli $poli) use ($queues, $formatted) {
             $poliQueues = $queues->where('poli_id', $poli->id);
 
             $currentQueue = $poliQueues
                 ->whereIn('status', ['dipanggil', 'sedang_dilayani'])
                 ->sortByDesc(fn (Queue $q) => [
                     $q->status === 'dipanggil' ? 1 : 0,
-                    $latestLog && $latestLog->queue_id === $q->id ? $latestLog->id : 0,
+                    (int) ($q->status_logs_max_id ?? 0),
+                    $q->called_at?->timestamp ?? 0,
                     $q->updated_at?->timestamp ?? 0,
+                    $q->id,
                 ])
                 ->first();
 
@@ -302,6 +385,52 @@ class QueueController extends Controller
         ];
 
         $eventQueue = $latestCallLog ? $formatted->get($latestCallLog->queue_id) : null;
+
+        $essentialEvents = $essentialLogs->map(function (QueueStatusLog $log) use ($formatted): ?array {
+            $q = $formatted->get($log->queue_id);
+            if (! $q) {
+                return null;
+            }
+
+            $kind = $log->to_status === 'dipanggil' ? 'call' : 'serve';
+            $actionPhrase = $kind === 'call' ? 'silakan menuju' : 'silakan masuk ke';
+
+            return [
+                'id' => (int) $log->id,
+                'key' => "log:{$log->id}",
+                'kind' => $kind,
+                'queue_code' => $q['queue_code'],
+                'poli_name' => $q['poli_name'],
+                'action_phrase' => $actionPhrase,
+                'banner' => "{$q['queue_code']} • {$q['poli_name']} ({$q['status_label']})",
+            ];
+        })->filter()->values()->all();
+
+        $pharmacyReadyEvents = $queues
+            ->filter(function (Queue $q): bool {
+                $visit = $q->visit;
+
+                return $visit
+                    && $visit->status === 'completed'
+                    && ! empty($visit->prescriptions)
+                    && ! $visit->medication_dispensed_at
+                    && $visit->pharmacy_status === 'Siap diserahkan';
+            })
+            ->map(function (Queue $q) use ($formatted): array {
+                $item = $formatted->get($q->id);
+
+                return [
+                    'key' => "pharmacy:{$q->visit_id}",
+                    'kind' => 'pharmacy_ready',
+                    'queue_code' => $item['queue_code'],
+                    'poli_name' => 'Loket Apotek',
+                    'action_phrase' => 'obat sudah siap, silakan menuju',
+                    'banner' => "{$item['queue_code']} • Obat Siap Diserahkan (Loket Apotek)",
+                ];
+            })
+            ->values()
+            ->all();
+
         $fingerprint = $queues->map(fn (Queue $q) => implode(':', [
             $q->id,
             $q->status,
@@ -310,18 +439,27 @@ class QueueController extends Controller
             $q->visit?->medication_dispensed_at ? '1' : '0',
             $q->visit?->updated_at?->timestamp ?? 0,
             $q->updated_at?->timestamp ?? 0,
-        ]))->implode('|').'|P:'.$polis->pluck('name', 'id')->toJson()."#{$latestEventId}:{$latestCallId}";
+        ]))->implode('|').'|P:'.$polis->pluck('name', 'id')->toJson()."#{$latestEventId}:{$latestCallId}:{$latestEssentialLogId}";
 
         return [
             'klinik_id' => $clinicCode,
-            'date_label' => now()->timezone(config('app.timezone'))->translatedFormat('l, j F Y'),
-            'server_time' => now()->timezone(config('app.timezone'))->format('H:i:s'),
+            'selected_poli' => $selectedPoli ? [
+                'id' => $selectedPoli->id,
+                'code' => $selectedPoli->code,
+                'name' => $selectedPoli->name,
+                'queue_prefix' => $selectedPoli->queue_prefix,
+            ] : null,
+            'date_label' => now()->timezone('Asia/Jakarta')->translatedFormat('l, j F Y'),
+            'server_time' => now()->timezone('Asia/Jakarta')->format('H:i:s'),
             'version' => sha1($fingerprint),
             'event_id' => $latestEventId,
             'latest_call_id' => $latestCallId,
+            'latest_essential_log_id' => $latestEssentialLogId,
             'event_type' => $latestLog?->to_status,
             'event_queue_code' => $eventQueue['queue_code'] ?? null,
             'event_poli_name' => $eventQueue['poli_name'] ?? null,
+            'essential_events' => $essentialEvents,
+            'pharmacy_ready_events' => $pharmacyReadyEvents,
             'spotlight' => $spotlight,
             'polis' => $poliCards,
             'waiting' => $waitingList,

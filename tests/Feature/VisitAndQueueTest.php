@@ -56,7 +56,9 @@ class VisitAndQueueTest extends TestCase
         ]);
 
         \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'patient.view']);
+        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'pendaftaran', 'guard_name' => 'web']);
         $this->user->givePermissionTo('patient.view');
+        $this->user->assignRole('pendaftaran');
 
         $this->actingAs($this->user);
     }

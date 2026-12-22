@@ -14,10 +14,13 @@
                 {{ $polis->firstWhere('id', $poliId)?->name ?? 'Poli Umum' }} • Nomor antrean tetap sepanjang kunjungan.
             </p>
         </div>
+        @php
+            $selectedPoli = $poliId ? $polis->firstWhere('id', (int) $poliId) : null;
+        @endphp
         <div class="flex flex-wrap items-center gap-2">
-            <a href="{{ route('queues.display') }}" target="_blank" rel="noopener"
+            <a href="{{ route('queues.display', array_filter(['poli' => $selectedPoli?->code])) }}" target="_blank" rel="noopener"
                class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors">
-                <span>Layar TV Antrean</span>
+                <span>{{ $selectedPoli ? 'TV ' . $selectedPoli->name : 'Layar TV Antrean' }}</span>
             </a>
             <a href="{{ route('perawat.index') }}" 
                class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">
@@ -152,7 +155,18 @@
                                         {{ $q->status_label }}
                                     </span>
                                 </td>
-                                <td class="py-3.5 px-5 text-right">
+                                <td class="py-3.5 px-5 text-right space-x-1.5">
+                                    @if (in_array($q->status, ['menunggu', 'dipanggil'], true))
+                                        <form method="POST" action="{{ route('queues.update-status', $q) }}" class="inline">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="status" value="dipanggil">
+                                            <button type="submit"
+                                                    class="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors {{ $q->status === 'dipanggil' ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-blue-600 hover:bg-blue-700 text-white' }}">
+                                                {{ $q->status === 'dipanggil' ? 'Panggil Ulang' : 'Panggil' }}
+                                            </button>
+                                        </form>
+                                    @endif
                                     <a href="{{ route('perawat.examination', $q) }}" 
                                        class="inline-flex items-center gap-1 font-semibold text-teal-600 hover:text-teal-800 transition-colors">
                                         <span>Periksa</span>

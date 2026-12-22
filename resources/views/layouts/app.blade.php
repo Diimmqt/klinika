@@ -373,24 +373,6 @@
             </a>
             @endrole
 
-            @if(!auth()->check() && (request()->routeIs('polis.*') || request()->routeIs('practitioners.*')))
-            <a href="{{ route('polis.index') }}"
-               class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('polis.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
-                @if(request()->routeIs('polis.*'))
-                    <span class="text-sm font-bold leading-none"></span>
-                @endif
-                <span>Data poli</span>
-            </a>
-
-            <a href="{{ route('practitioners.index') }}"
-               class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('practitioners.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
-                @if(request()->routeIs('practitioners.*'))
-                    <span class="text-sm font-bold leading-none"></span>
-                @endif
-                <span>Tenaga kesehatan</span>
-            </a>
-            @endif
-
             @if(auth()->user()?->hasRole('manajemen') || (!auth()->check() && request()->is('manajemen*')))
             <a href="{{ route('manajemen.index') }}"
                class="flex items-center gap-3 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('manajemen.index') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">

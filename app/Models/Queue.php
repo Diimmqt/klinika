@@ -142,7 +142,7 @@ class Queue extends Model
             $fromStatus = $this->status;
             $updates = ['status' => $newStatus];
 
-            if ($newStatus === 'dipanggil' && ! $this->called_at) {
+            if ($newStatus === 'dipanggil') {
                 $updates['called_at'] = now();
             } elseif ($newStatus === 'sedang_dilayani' && ! $this->started_at) {
                 $updates['started_at'] = now();

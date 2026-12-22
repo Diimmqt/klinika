@@ -13,12 +13,19 @@ use Illuminate\View\View;
 
 class NurseController extends Controller
 {
+    private function authorizeNurse(): void
+    {
+        abort_unless(auth()->user()?->hasAnyRole(['perawat', 'super_admin', 'admin_klinik']), 403);
+    }
+
     /**
      * Dashboard Perawat - Pemeriksaan awal hari ini.
      * Mengikuti desain Figma Frame: "Dashboard • Perawat".
      */
     public function index(Request $request): View
     {
+        $this->authorizeNurse();
+
         $date = $request->input('date', date('Y-m-d'));
         $poliId = $request->input('poli_id');
 
@@ -86,12 +93,15 @@ class NurseController extends Controller
      */
     public function queue(Request $request): View
     {
+        $this->authorizeNurse();
+
         $date = $request->input('date', date('Y-m-d'));
         $poliId = $request->input('poli_id');
         $status = $request->input('status');
         $search = trim((string) $request->input('search'));
 
         $query = Queue::with(['visit.patient', 'poli'])
+            ->whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))
             ->whereDate('queue_date', $date);
 
         if ($poliId) {
@@ -120,15 +130,17 @@ class NurseController extends Controller
 
         // Panggilan aktif saat ini
         $activeCall = Queue::with(['visit.patient', 'poli'])
+            ->whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))
             ->whereDate('queue_date', $date)
             ->whereIn('status', ['dipanggil', 'sedang_dilayani'])
             ->when($poliId, fn ($q) => $q->where('poli_id', $poliId))
+            ->orderByRaw("CASE WHEN status = 'dipanggil' THEN 1 ELSE 0 END DESC")
             ->orderBy('updated_at', 'desc')
             ->first();
 
         $stats = [
-            'menunggu' => Queue::whereDate('queue_date', $date)->where('status', 'menunggu')->when($poliId, fn ($q) => $q->where('poli_id', $poliId))->count(),
-            'dipanggil' => Queue::whereDate('queue_date', $date)->where('status', 'dipanggil')->when($poliId, fn ($q) => $q->where('poli_id', $poliId))->count(),
+            'menunggu' => Queue::whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))->whereDate('queue_date', $date)->where('status', 'menunggu')->when($poliId, fn ($q) => $q->where('poli_id', $poliId))->count(),
+            'dipanggil' => Queue::whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))->whereDate('queue_date', $date)->where('status', 'dipanggil')->when($poliId, fn ($q) => $q->where('poli_id', $poliId))->count(),
         ];
 
         $polis = Poli::where('is_active', true)->orderBy('name')->get();
@@ -142,6 +154,8 @@ class NurseController extends Controller
      */
     public function examination(Queue $queue): View
     {
+        $this->authorizeNurse();
+
         $queue->load(['visit.patient', 'visit.poli', 'visit.creator']);
 
         $assessment = $queue->visit->assessment_data ?? [];
@@ -155,6 +169,8 @@ class NurseController extends Controller
      */
     public function storeExamination(Request $request, Queue $queue): RedirectResponse
     {
+        $this->authorizeNurse();
+
         $action = $request->input('action', 'submit'); // 'draft' | 'submit'
 
         if ($action === 'submit') {
@@ -248,15 +264,14 @@ class NurseController extends Controller
                         $queue->visit->update(['status' => 'in_progress']);
                     }
                 } else {
-                    // Simpan Draf: tandai sedang dilayani bila masih menunggu
-                    if ($queue->status === 'menunggu') {
-                        $queue->updateStatus('dipanggil', auth()->id());
+                    // Simpan Draf: tandai sedang dilayani tanpa memicu panggilan suara 'dipanggil' ke TV
+                    if (in_array($queue->status, ['menunggu', 'dipanggil'], true)) {
                         $queue->updateStatus('sedang_dilayani', auth()->id());
                     }
                 }
             });
 
-            $patientName = $queue->visit->patient->name;
+            $patientName = $queue->visit?->patient?->name ?? 'Pasien';
             if ($action === 'submit') {
                 SyncSatuSehat::send('visit', $queue->visit_id, 'inprogress', $queue->visit->klinik_id);
 
@@ -268,10 +283,10 @@ class NurseController extends Controller
             return redirect()
                 ->route('perawat.examination', $queue)
                 ->with('success', "Draf pemeriksaan awal pasien {$patientName} ({$queue->queue_code}) berhasil disimpan sementara.");
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return back()
                 ->withInput()
-                ->with('error', 'Simpan gagal • koneksi ke server terputus: ' . $e->getMessage());
+                ->with('error', 'Simpan gagal • gagal menyimpan data pemeriksaan awal.');
         }
     }
 }

@@ -18,11 +18,18 @@ use Illuminate\View\View;
 
 class DoctorController extends Controller
 {
+    private function authorizeDoctor(): void
+    {
+        abort_unless(auth()->user()?->hasAnyRole(['dokter', 'super_admin', 'admin_klinik']), 403);
+    }
+
     /**
      * Dashboard Dokter - Ringkasan antrean dan aktivitas pemeriksaan medis hari ini.
      */
     public function index(Request $request): View
     {
+        $this->authorizeDoctor();
+
         $date = $request->input('date', date('Y-m-d'));
         $poliId = $request->input('poli_id');
 
@@ -96,12 +103,15 @@ class DoctorController extends Controller
      */
     public function queue(Request $request): View
     {
+        $this->authorizeDoctor();
+
         $date = $request->input('date', date('Y-m-d'));
         $poliId = $request->input('poli_id');
         $status = $request->input('status');
         $search = trim((string) $request->input('search'));
 
         $query = Queue::with(['visit.patient', 'poli'])
+            ->whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))
             ->whereDate('queue_date', $date);
 
         if ($poliId) {
@@ -129,17 +139,19 @@ class DoctorController extends Controller
         $queues = $query->orderBy('queue_number', 'asc')->paginate(12)->withQueryString();
 
         $activeCall = Queue::with(['visit.patient', 'poli'])
+            ->whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))
             ->whereDate('queue_date', $date)
             ->whereIn('status', ['dipanggil', 'sedang_dilayani'])
             ->when($poliId, fn ($q) => $q->where('poli_id', $poliId))
+            ->orderByRaw("CASE WHEN status = 'dipanggil' THEN 1 ELSE 0 END DESC")
             ->orderBy('updated_at', 'desc')
             ->first();
 
         $stats = [
-            'total' => Queue::whereDate('queue_date', $date)->when($poliId, fn ($q) => $q->where('poli_id', $poliId))->count(),
-            'menunggu' => Queue::whereDate('queue_date', $date)->where('status', 'menunggu')->when($poliId, fn ($q) => $q->where('poli_id', $poliId))->count(),
-            'sedang_dilayani' => Queue::whereDate('queue_date', $date)->whereIn('status', ['dipanggil', 'sedang_dilayani'])->when($poliId, fn ($q) => $q->where('poli_id', $poliId))->count(),
-            'selesai' => Queue::whereDate('queue_date', $date)->where('status', 'selesai')->when($poliId, fn ($q) => $q->where('poli_id', $poliId))->count(),
+            'total' => Queue::whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))->whereDate('queue_date', $date)->when($poliId, fn ($q) => $q->where('poli_id', $poliId))->count(),
+            'menunggu' => Queue::whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))->whereDate('queue_date', $date)->where('status', 'menunggu')->when($poliId, fn ($q) => $q->where('poli_id', $poliId))->count(),
+            'sedang_dilayani' => Queue::whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))->whereDate('queue_date', $date)->whereIn('status', ['dipanggil', 'sedang_dilayani'])->when($poliId, fn ($q) => $q->where('poli_id', $poliId))->count(),
+            'selesai' => Queue::whereHas('visit', fn ($q) => $q->where('status', '!=', 'cancelled'))->whereDate('queue_date', $date)->where('status', 'selesai')->when($poliId, fn ($q) => $q->where('poli_id', $poliId))->count(),
         ];
 
         $polis = Poli::where('is_active', true)->orderBy('name')->get();
@@ -152,6 +164,8 @@ class DoctorController extends Controller
      */
     public function examination(Queue $queue): View
     {
+        $this->authorizeDoctor();
+
         $queue->load([
             'visit.patient.visits' => function ($q) use ($queue) {
                 $q->where('id', '!=', $queue->visit_id)->with(['poli', 'queue'])->latest();
@@ -231,6 +245,8 @@ class DoctorController extends Controller
      */
     public function storeExamination(Request $request, Queue $queue): RedirectResponse
     {
+        $this->authorizeDoctor();
+
         $action = $request->input('action', 'submit'); // 'draft' | 'submit'
 
         if ($action === 'submit') {
@@ -388,14 +404,14 @@ class DoctorController extends Controller
                     // Update antrean menjadi selesai
                     $queue->updateStatus('selesai', auth()->id());
                 } else {
-                    // Update antrean menjadi sedang dilayani jika sebelumnya menunggu
-                    if ($queue->status === 'menunggu' || $queue->status === 'dipanggil') {
+                    // Tandai sedang dilayani saat dokter menyimpan draf (termasuk setelah skrining perawat)
+                    if ($queue->status !== 'sedang_dilayani') {
                         $queue->updateStatus('sedang_dilayani', auth()->id());
                     }
                 }
             });
 
-            $patientName = $queue->visit->patient->name;
+            $patientName = $queue->visit?->patient?->name ?? 'Pasien';
             if ($action === 'submit') {
                 Invoice::syncFromVisit($queue->visit->fresh(['patient', 'poli', 'practitioner', 'queue']));
                 SyncSatuSehat::send('visit', $queue->visit_id, 'doctor', $queue->visit->klinik_id);
@@ -409,10 +425,10 @@ class DoctorController extends Controller
             return redirect()
                 ->route('dokter.examination', $queue)
                 ->with('success', "Draf pemeriksaan medis pasien {$patientName} ({$queue->queue_code}) berhasil disimpan.");
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return back()
                 ->withInput()
-                ->with('error', 'Gagal menyimpan pemeriksaan medis: ' . $e->getMessage());
+                ->with('error', 'Gagal menyimpan pemeriksaan medis.');
         }
     }
 
@@ -422,6 +438,8 @@ class DoctorController extends Controller
      */
     public function rme(Patient $patient): View
     {
+        $this->authorizeDoctor();
+
         $patient->load(['visits.poli', 'visits.queue', 'visits.creator', 'creator']);
         $visits = $patient->visits;
 

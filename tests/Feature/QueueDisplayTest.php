@@ -133,6 +133,7 @@ class QueueDisplayTest extends TestCase
         $this->assertSame('sedang_dilayani', $res4['spotlight']['status']);
         $this->assertSame('Sedang Diproses / Dilayani', $res4['spotlight']['stage_label']);
         $this->assertSame($res3['latest_call_id'], $res4['latest_call_id']);
+        $this->assertSame($res3['latest_essential_log_id'], $res4['latest_essential_log_id']);
         $this->assertSame(1, $res4['stats']['sedang_dilayani']);
 
         // 5. Perawat selesai skrining -> Menunggu Dokter
@@ -171,13 +172,35 @@ class QueueDisplayTest extends TestCase
             ->assertRedirect();
         $res6c = $this->actingAs($this->pendaftaran)->getJson(route('queues.display.data'))->assertOk()->json();
         $this->assertSame('Obat Siap Diserahkan (Apotek)', $res6c['waiting'][0]['stage_label']);
+        $this->assertCount(1, $res6c['pharmacy_ready_events']);
+        $this->assertSame('pharmacy_ready', $res6c['pharmacy_ready_events'][0]['kind']);
+        $this->assertSame('Loket Apotek', $res6c['pharmacy_ready_events'][0]['poli_name']);
 
-        // 7. Obat diserahkan -> Selesai (keluar dari daftar aktif menunggu)
+        // 7. Obat diserahkan -> Selesai (keluar dari daftar aktif menunggu & pharmacy_ready_events)
         $visit->update(['medication_dispensed_at' => now()]);
 
         $res7 = $this->actingAs($this->pendaftaran)->getJson(route('queues.display.data'))->assertOk()->json();
         $this->assertSame([], $res7['waiting']);
+        $this->assertSame([], $res7['pharmacy_ready_events']);
         $this->assertSame(1, $res7['stats']['selesai']);
+
+        // 8. Langsung menunggu -> sedang_dilayani juga memicu essential_event bertipe 'serve'
+        $visitDirect = Visit::create([
+            'klinik_id' => 'KSS-01',
+            'visit_number' => Visit::generateVisitNumber(),
+            'patient_id' => $this->patientA->id,
+            'poli_id' => $this->poliA->id,
+            'visit_date' => date('Y-m-d'),
+            'status' => 'registered',
+            'created_by' => $this->pendaftaran->id,
+        ]);
+        $queueDirect = Queue::createForVisit($visitDirect);
+        $queueDirect->updateStatus('sedang_dilayani', $this->pendaftaran->id);
+
+        $resDirect = $this->actingAs($this->pendaftaran)->getJson(route('queues.display.data'))->assertOk()->json();
+        $lastEv = collect($resDirect['essential_events'])->last();
+        $this->assertSame('serve', $lastEv['kind']);
+        $this->assertSame($queueDirect->queue_code, $lastEv['queue_code']);
     }
 
     public function test_display_isolates_clinics_and_masks_patient_names_for_guest_tv(): void
@@ -297,5 +320,205 @@ class QueueDisplayTest extends TestCase
             ->assertOk()
             ->assertDontSee('<script>alert(1)</script>', false)
             ->assertDontSee('<img src=x', false);
+    }
+
+    public function test_display_can_be_filtered_independently_per_poli(): void
+    {
+        $poliB = Poli::create([
+            'klinik_id' => 'KSS-01',
+            'code' => 'POLI-GIGI',
+            'name' => 'Poli Gigi',
+            'queue_prefix' => 'B',
+            'is_active' => true,
+        ]);
+
+        $poliOtherClinic = Poli::create([
+            'klinik_id' => 'KBS-02',
+            'code' => 'POLI-LAIN',
+            'name' => 'Poli Klinik Sebelah',
+            'queue_prefix' => 'Z',
+            'is_active' => true,
+        ]);
+
+        $visitA = Visit::create([
+            'klinik_id' => 'KSS-01',
+            'visit_number' => Visit::generateVisitNumber(),
+            'patient_id' => $this->patientA->id,
+            'poli_id' => $this->poliA->id,
+            'visit_date' => date('Y-m-d'),
+            'status' => 'registered',
+            'created_by' => $this->pendaftaran->id,
+        ]);
+        $queueA = Queue::createForVisit($visitA);
+        $queueA->updateStatus('dipanggil', $this->pendaftaran->id);
+
+        $visitB = Visit::create([
+            'klinik_id' => 'KSS-01',
+            'visit_number' => Visit::generateVisitNumber(),
+            'patient_id' => $this->patientA->id,
+            'poli_id' => $poliB->id,
+            'visit_date' => date('Y-m-d'),
+            'status' => 'registered',
+            'created_by' => $this->pendaftaran->id,
+        ]);
+        $queueB = Queue::createForVisit($visitB);
+        $queueB->updateStatus('dipanggil', $this->pendaftaran->id);
+
+        // Monitor Antrean menampilkan link TV khusus per poli
+        $this->actingAs($this->pendaftaran)
+            ->get(route('queues.index'))
+            ->assertOk()
+            ->assertSee(route('queues.display', ['poli' => 'POLI-UMUM']))
+            ->assertSee(route('queues.display', ['poli' => 'POLI-GIGI']));
+
+        // Display khusus Poli Umum hanya memuat antrean & panggilan Poli Umum
+        $this->actingAs($this->pendaftaran)
+            ->get(route('queues.display', ['poli' => 'POLI-UMUM']))
+            ->assertOk()
+            ->assertSee('Display Antrean Khusus Poli Umum');
+
+        $resA = $this->actingAs($this->pendaftaran)
+            ->getJson(route('queues.display.data', ['poli' => 'POLI-UMUM']))
+            ->assertOk()
+            ->json();
+
+        $this->assertSame('POLI-UMUM', $resA['selected_poli']['code']);
+        $this->assertCount(1, $resA['polis']);
+        $this->assertSame('POLI-UMUM', $resA['polis'][0]['code']);
+        $this->assertSame($queueA->queue_code, $resA['spotlight']['queue_code']);
+        $this->assertSame([$queueA->queue_code], collect($resA['waiting'])->pluck('queue_code')->all());
+        $this->assertSame([$queueA->queue_code], collect($resA['essential_events'])->pluck('queue_code')->all());
+
+        // Display khusus Poli Gigi hanya memuat antrean & panggilan Poli Gigi
+        $resB = $this->actingAs($this->pendaftaran)
+            ->getJson(route('queues.display.data', ['poli' => 'POLI-GIGI']))
+            ->assertOk()
+            ->json();
+
+        $this->assertSame('POLI-GIGI', $resB['selected_poli']['code']);
+        $this->assertCount(1, $resB['polis']);
+        $this->assertSame($queueB->queue_code, $resB['spotlight']['queue_code']);
+        $this->assertSame([$queueB->queue_code], collect($resB['waiting'])->pluck('queue_code')->all());
+        $this->assertSame([$queueB->queue_code], collect($resB['essential_events'])->pluck('queue_code')->all());
+
+        // Poli milik klinik lain tidak bisa diakses dari klinik KSS-01 (aman fallback ke semua poli KSS-01)
+        $resCross = $this->actingAs($this->pendaftaran)
+            ->getJson(route('queues.display.data', ['poli' => $poliOtherClinic->id]))
+            ->assertOk()
+            ->json();
+        $this->assertNull($resCross['selected_poli']);
+        $this->assertCount(2, $resCross['polis']);
+
+        // Resep siap diserahkan milik Poli Umum HANYA muncul pada TV Poli Umum, TIDAK bocor ke TV Poli Gigi
+        $queueA->updateStatus('selesai', $this->pendaftaran->id);
+        $visitA->update([
+            'status' => 'completed',
+            'complaint' => json_encode([
+                'doctor_examination' => [
+                    'is_draft' => false,
+                    'prescriptions' => [['medicine_name' => 'Paracetamol', 'quantity' => 5]],
+                ],
+                'pharmacy' => ['status' => 'siap_diserahkan'],
+            ]),
+        ]);
+
+        $rxResA = $this->actingAs($this->pendaftaran)->getJson(route('queues.display.data', ['poli' => 'POLI-UMUM']))->assertOk()->json();
+        $rxResB = $this->actingAs($this->pendaftaran)->getJson(route('queues.display.data', ['poli' => 'POLI-GIGI']))->assertOk()->json();
+        $this->assertCount(1, $rxResA['pharmacy_ready_events']);
+        $this->assertSame($queueA->queue_code, $rxResA['pharmacy_ready_events'][0]['queue_code']);
+        $this->assertSame([], $rxResB['pharmacy_ready_events']);
+    }
+
+    public function test_nurse_draft_doctor_recall_security_and_cancelled_visit_isolation(): void
+    {
+        $perawat = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
+        $perawat->assignRole('perawat');
+        $dokter = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
+        $dokter->assignRole('dokter');
+        $kasir = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
+        $kasir->assignRole('kasir');
+
+        $visit = Visit::create([
+            'klinik_id' => 'KSS-01',
+            'visit_number' => Visit::generateVisitNumber(),
+            'patient_id' => $this->patientA->id,
+            'poli_id' => $this->poliA->id,
+            'visit_date' => date('Y-m-d'),
+            'status' => 'registered',
+            'created_by' => $this->pendaftaran->id,
+        ]);
+        $queue = Queue::createForVisit($visit);
+
+        // 1. Draf perawat mengubah queue ke sedang_dilayani tanpa memicu log 'dipanggil' palsu
+        $this->actingAs($perawat)
+            ->post(route('perawat.examination.store', $queue), [
+                'action' => 'draft',
+                'keluhan_utama' => 'Demam',
+            ])
+            ->assertRedirect(route('perawat.examination', $queue));
+        $this->assertDatabaseMissing('queue_status_logs', [
+            'queue_id' => $queue->id,
+            'to_status' => 'dipanggil',
+        ]);
+
+        // 2. Perawat submit -> Menunggu Dokter; lalu Dokter memanggil pasien via tombol Panggil di antrean dokter
+        $this->actingAs($perawat)
+            ->post(route('perawat.examination.store', $queue), [
+                'action' => 'submit',
+                'keluhan_utama' => 'Demam',
+                'sistolik' => 120,
+                'diastolik' => 80,
+                'nadi' => 80,
+                'suhu' => 37.5,
+                'berat_badan' => 60,
+                'kesadaran' => 'Compos mentis',
+            ])
+            ->assertRedirect(route('perawat.index'));
+
+        $this->actingAs($dokter)
+            ->get(route('dokter.queue'))
+            ->assertOk()
+            ->assertSee('Panggil');
+
+        $this->actingAs($dokter)
+            ->patch(route('queues.update-status', $queue), ['status' => 'dipanggil'])
+            ->assertRedirect();
+
+        $afterDoctorCall = $this->actingAs($dokter)->getJson(route('queues.display.data'))->assertOk()->json();
+        $this->assertSame($queue->queue_code, $afterDoctorCall['spotlight']['queue_code']);
+        $this->assertSame('dipanggil', $afterDoctorCall['spotlight']['status']);
+
+        // Simpan draf dokter mengembalikan queue menjadi sedang_dilayani
+        $this->actingAs($dokter)
+            ->post(route('dokter.examination.store', $queue), [
+                'action' => 'draft',
+                'subjective' => 'Demam sejak kemarin',
+            ])
+            ->assertRedirect(route('dokter.examination', $queue));
+        $this->assertSame('sedang_dilayani', $queue->fresh()->status);
+
+        // 3. RBAC & Isolasi Klinik: kasir dilarang membuka /queues atau memanggil antrean; klinik lain 404
+        $this->actingAs($kasir)->get(route('queues.index'))->assertForbidden();
+        $this->actingAs($kasir)->patch(route('queues.update-status', $queue), ['status' => 'dipanggil'])->assertForbidden();
+
+        $staffOtherClinic = User::factory()->create(['klinik_id' => 'KBS-02', 'is_active' => true]);
+        $staffOtherClinic->assignRole('dokter');
+        $this->actingAs($staffOtherClinic)
+            ->patch(route('queues.update-status', $queue), ['status' => 'dipanggil'])
+            ->assertNotFound();
+
+        // 4. Kunjungan dibatalkan tidak tampil di antrean dan tidak bisa dipanggil
+        $this->actingAs($this->pendaftaran)
+            ->delete(route('visits.destroy', $visit))
+            ->assertRedirect(route('visits.index'));
+        $this->actingAs($dokter)
+            ->patch(route('queues.update-status', $queue), ['status' => 'dipanggil'])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $afterCancel = $this->getJson(route('queues.display.data'))->assertOk();
+        $afterCancel->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertSame([], $afterCancel->json('waiting'));
+        $this->assertNull($afterCancel->json('spotlight'));
     }
 }

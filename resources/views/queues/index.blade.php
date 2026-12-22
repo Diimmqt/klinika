@@ -12,8 +12,11 @@
             <h2 class="text-2xl font-bold text-slate-900 tracking-tight">Antrean Pasien</h2>
             <p class="text-sm text-slate-500 mt-1">Monitoring dan pengelolaan status pemanggilan antrean per poli klinik.</p>
         </div>
+        @php
+            $selectedDisplayPoli = $poliId ? $polis->firstWhere('id', (int) $poliId) : null;
+        @endphp
         <div class="flex flex-wrap items-center gap-3">
-            <a href="{{ route('queues.display') }}" target="_blank" rel="noopener"
+            <a href="{{ route('queues.display', array_filter(['poli' => $selectedDisplayPoli?->code])) }}" target="_blank" rel="noopener"
                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 font-medium text-sm transition-colors">
                 <svg class="w-4 h-4 text-teal-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
@@ -40,9 +43,16 @@
             @endphp
             <div class="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex flex-col justify-between">
                 <div>
-                    <div class="flex items-center justify-between pb-2 border-b border-slate-100">
-                        <span class="text-xs font-bold text-slate-800 uppercase tracking-wider">{{ $p->name }}</span>
-                        <span class="text-[10px] font-mono font-bold bg-teal-100 text-teal-800 px-1.5 py-0.5 rounded">Prefix {{ $p->queue_prefix }}</span>
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-100 gap-2">
+                        <span class="text-xs font-bold text-slate-800 uppercase tracking-wider truncate">{{ $p->name }}</span>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="text-[10px] font-mono font-bold bg-teal-100 text-teal-800 px-1.5 py-0.5 rounded">Prefix {{ $p->queue_prefix }}</span>
+                            <a href="{{ route('queues.display', ['poli' => $p->code]) }}" target="_blank" rel="noopener"
+                               class="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 hover:text-teal-700"
+                               title="Buka Display TV khusus {{ $p->name }}">
+                                TV ↗
+                            </a>
+                        </div>
                     </div>
 
                     <div class="my-4 text-center">
@@ -52,7 +62,7 @@
                                 {{ $current->queue_code }}
                             </div>
                             <span class="text-xs font-semibold text-slate-800 block truncate mt-0.5">
-                                {{ $current->visit->patient->name }}
+                                {{ $current->visit?->patient?->name ?? 'Pasien' }}
                             </span>
                             <span class="inline-block mt-1 text-[10px] font-semibold px-2 py-0.5 rounded-full {{ $current->status === 'dipanggil' ? 'bg-blue-50 text-blue-700 border border-blue-200 animate-pulse' : 'bg-purple-50 text-purple-700 border border-purple-200' }}">
                                 {{ $current->status_label }}
@@ -67,7 +77,7 @@
                 <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
                     <span>Berikutnya:</span>
                     <span class="font-mono font-bold text-slate-700">
-                        {{ $next ? $next->queue_code . ' (' . $next->visit->patient->name . ')' : 'Tidak ada' }}
+                        {{ $next ? $next->queue_code . ' (' . ($next->visit?->patient?->name ?? 'Pasien') . ')' : 'Tidak ada' }}
                     </span>
                 </div>
             </div>
@@ -167,21 +177,25 @@
 
                             <!-- Pasien -->
                             <td class="py-4 px-5">
-                                <a href="{{ route('patients.show', $q->visit->patient) }}" class="font-semibold text-slate-900 hover:text-teal-600 transition-colors block">
-                                    {{ $q->visit->patient->name }}
-                                </a>
-                                <span class="text-xs text-slate-500 font-mono">
-                                    {{ $q->visit->patient->medical_record_number }}
-                                </span>
+                                @if ($q->visit?->patient)
+                                    <a href="{{ route('patients.show', $q->visit->patient) }}" class="font-semibold text-slate-900 hover:text-teal-600 transition-colors block">
+                                        {{ $q->visit->patient->name }}
+                                    </a>
+                                    <span class="text-xs text-slate-500 font-mono">
+                                        {{ $q->visit->patient->medical_record_number }}
+                                    </span>
+                                @else
+                                    <span class="font-semibold text-slate-700 block">Pasien</span>
+                                @endif
                             </td>
 
                             <!-- Poli -->
                             <td class="py-4 px-5">
                                 <span class="font-medium text-slate-800">
-                                    {{ $q->poli->name }}
+                                    {{ $q->poli?->name ?? 'Poli' }}
                                 </span>
                                 <span class="text-xs text-slate-400 block mt-0.5">
-                                    {{ $q->visit->visit_number }}
+                                    {{ $q->visit?->visit_number ?? '—' }}
                                 </span>
                             </td>
 
@@ -241,15 +255,27 @@
                                             Selesaikan Antrean
                                         </button>
                                     </form>
+                                @elseif ($q->visit && $q->visit->status === 'in_progress')
+                                    <form method="POST" action="{{ route('queues.update-status', $q) }}" class="inline">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="status" value="dipanggil">
+                                        <button type="submit"
+                                                class="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-colors shadow-2xs">
+                                            Panggil ke Dokter
+                                        </button>
+                                    </form>
                                 @else
                                     <span class="text-xs text-slate-400 font-medium italic">Selesai Dilayani</span>
                                 @endif
 
-                                <a href="{{ route('visits.show', $q->visit) }}" 
-                                   class="inline-block px-2 py-1.5 text-xs text-slate-400 hover:text-teal-600"
-                                   title="Lihat Detail Kunjungan">
-                                    Detail
-                                </a>
+                                @if ($q->visit)
+                                    <a href="{{ route('visits.show', $q->visit) }}"
+                                       class="inline-block px-2 py-1.5 text-xs text-slate-400 hover:text-teal-600"
+                                       title="Lihat Detail Kunjungan">
+                                        Detail
+                                    </a>
+                                @endif
                             </td>
                         </tr>
                     @empty

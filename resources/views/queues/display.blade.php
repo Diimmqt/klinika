@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Display Antrean TV — {{ $clinicInfo['name'] ?? 'Klinika' }}</title>
+    <title>Display Antrean TV — {{ $selectedPoli ? $selectedPoli->name . ' • ' : '' }}{{ $clinicInfo['name'] ?? 'Klinika' }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
@@ -348,6 +348,24 @@
             color: var(--muted);
             padding: 2px 4px;
         }
+        .announce-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 10px 16px;
+            border-radius: 12px;
+            background: rgba(8, 127, 131, 0.2);
+            border: 1px solid rgba(20, 184, 166, 0.35);
+            font-size: 0.85rem;
+            color: #ccfbf1;
+        }
+        .announce-bar.is-warn {
+            background: rgba(245, 158, 11, 0.14);
+            border-color: rgba(245, 158, 11, 0.4);
+            color: #fde68a;
+            cursor: pointer;
+        }
 
         @keyframes pulseDot {
             0%, 100% { opacity: 1; transform: scale(1); }
@@ -369,25 +387,48 @@
         <div class="brand">
             <div class="brand-mark">+</div>
             <div>
-                <div class="brand-title">{{ $clinicInfo['name'] ?? 'Klinika' }}</div>
-                <div class="brand-sub">Layar Informasi Antrean Ruang Tunggu &bull; {{ $clinicInfo['city'] ?? '' }} ({{ $clinicCode }})</div>
+                <div class="brand-title">
+                    {{ $selectedPoli ? $selectedPoli->name : ($clinicInfo['name'] ?? 'Klinika') }}
+                </div>
+                <div class="brand-sub">
+                    @if ($selectedPoli)
+                        Display Antrean Khusus {{ $selectedPoli->name }} (Prefix {{ $selectedPoli->queue_prefix }}) &bull; {{ $clinicInfo['name'] ?? 'Klinika' }} ({{ $clinicCode }})
+                    @else
+                        Layar Informasi Antrean Ruang Tunggu &bull; {{ $clinicInfo['city'] ?? '' }} ({{ $clinicCode }})
+                    @endif
+                </div>
             </div>
         </div>
 
         <div class="header-right">
             <div class="controls">
-                @if ($canSwitchClinic && count($clinicOptions) > 1)
-                    <form method="GET" action="{{ route('queues.display') }}">
-                        <select name="klinik" onchange="this.form.submit()" class="select-clinic" aria-label="Pilih Klinik">
+                <form method="GET" action="{{ route('queues.display') }}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                    @if ($canSwitchClinic && count($clinicOptions) > 1)
+                        <select name="klinik" onchange="if(this.form.poli){this.form.poli.value='';} this.form.submit();" class="select-clinic" aria-label="Pilih Klinik">
                             @foreach ($clinicOptions as $code => $info)
                                 <option value="{{ $code }}" @selected($clinicCode === $code)>{{ $info['name'] }} ({{ $code }})</option>
                             @endforeach
                         </select>
-                    </form>
-                @endif
+                    @elseif ($canSwitchClinic)
+                        <input type="hidden" name="klinik" value="{{ $clinicCode }}">
+                    @endif
+
+                    @if ($poliOptions->isNotEmpty())
+                        <select name="poli" onchange="this.form.submit()" class="select-clinic" aria-label="Filter Poli TV">
+                            <option value="">Semua Poli</option>
+                            @foreach ($poliOptions as $pOpt)
+                                <option value="{{ $pOpt->code }}" @selected($selectedPoli?->id === $pOpt->id)>{{ $pOpt->name }} ({{ $pOpt->queue_prefix }})</option>
+                            @endforeach
+                        </select>
+                    @endif
+                </form>
 
                 <button type="button" id="btn-sound" class="btn-ctrl" onclick="toggleSound()">
-                    <span id="sound-label">Suara: Mati</span>
+                    <span id="sound-label">Suara TTS: Mati</span>
+                </button>
+
+                <button type="button" id="btn-test-voice" class="btn-ctrl" onclick="testVoice()">
+                    Tes Suara
                 </button>
 
                 @if ($isAuthenticated)
@@ -417,6 +458,11 @@
         </div>
     </header>
 
+    <div id="announce-bar" class="announce-bar is-warn" onclick="enableSoundFromBanner()">
+        <span id="announce-text">Klik tombol <strong>Suara TTS</strong> atau area ini untuk mengaktifkan panggilan suara otomatis ruang tunggu.</span>
+        <span id="voice-status" style="font-size:0.75rem;opacity:0.85;"></span>
+    </div>
+
     <main class="tv-main">
         <section id="spotlight-panel" class="panel spotlight-panel">
             <div class="panel-label">
@@ -442,20 +488,85 @@
 
     <footer class="tv-footer">
         <span>Harap perhatikan nomor antrean Anda &bull; Layar diperbarui otomatis secara real-time</span>
-        <span id="sync-note">Klinik {{ $clinicCode }}</span>
+        <span id="sync-note">{{ $selectedPoli ? $selectedPoli->name . ' • ' : '' }}Klinik {{ $clinicCode }}</span>
     </footer>
 </div>
 
 <script>
-const DISPLAY_DATA_URL = @json(route('queues.display.data', ['klinik' => $clinicCode]));
+const DISPLAY_BASE_URL = @json(route('queues.display'));
+const DISPLAY_DATA_URL = @json(route('queues.display.data', array_filter(['klinik' => $clinicCode, 'poli' => $selectedPoli?->code])));
+const CLINIC_CODE = @json($clinicCode);
+const CAN_SWITCH_CLINIC = @json($canSwitchClinic);
 const IS_AUTHENTICATED = @json($isAuthenticated);
 let state = @json($initialData);
 let currentVersion = state.version || '';
-let lastCallId = Number(state.latest_call_id || 0);
+let lastEssentialLogId = Number(state.latest_essential_log_id || 0);
+const seenPharmacyKeys = new Set((state.pharmacy_ready_events || []).map(ev => ev.key));
 let soundEnabled = false;
 let showFullName = false;
 let audioCtx = null;
 let inFlight = false;
+const speechQueue = [];
+let speakingNow = false;
+let selectedVoice = null;
+let speechWatchdog = null;
+let speakDelayTimer = null;
+let nextPumpTimer = null;
+let speechGeneration = 0;
+let activeUtterance = null;
+let unlockHandler = null;
+
+function buildPoliDisplayUrl(poliCode) {
+    const params = new URLSearchParams();
+    if (CAN_SWITCH_CLINIC && CLINIC_CODE) params.set('klinik', CLINIC_CODE);
+    if (poliCode) params.set('poli', poliCode);
+    const qs = params.toString();
+    return qs ? `${DISPLAY_BASE_URL}?${qs}` : DISPLAY_BASE_URL;
+}
+
+function setVoiceStatus(text) {
+    const vsEl = document.getElementById('voice-status');
+    if (vsEl) vsEl.textContent = text;
+}
+
+function pickIndonesianVoice() {
+    if (!('speechSynthesis' in window)) {
+        setVoiceStatus('TTS tidak didukung browser');
+        return null;
+    }
+    const voices = window.speechSynthesis.getVoices() || [];
+    selectedVoice = voices.find(v => /^id[-_]?id$/i.test(v.lang))
+        || voices.find(v => /^id\b/i.test(v.lang) || /indones/i.test(v.name))
+        || null;
+    setVoiceStatus(selectedVoice ? ('Suara: ' + selectedVoice.name) : 'Suara: Default Browser (id-ID)');
+    return selectedVoice;
+}
+
+if ('speechSynthesis' in window) {
+    pickIndonesianVoice();
+    if (typeof window.speechSynthesis.addEventListener === 'function') {
+        window.speechSynthesis.addEventListener('voiceschanged', pickIndonesianVoice);
+    } else {
+        window.speechSynthesis.onvoiceschanged = pickIndonesianVoice;
+    }
+} else {
+    setVoiceStatus('TTS tidak didukung browser');
+}
+
+function formatSpokenCode(code) {
+    return String(code ?? '')
+        .toUpperCase()
+        .split('-')
+        .map(part => part.split('').map(ch => (ch === '0' ? 'nol' : ch)).join(' '))
+        .join(', ');
+}
+
+function buildAnnouncementSpeech(ev) {
+    const spokenCode = formatSpokenCode(ev.queue_code);
+    const target = ev.poli_name || 'poli tujuan';
+    const action = ev.action_phrase || 'silakan menuju';
+    return `Nomor antrean ${spokenCode}, ${action} ${target}.`;
+}
 
 function escapeHtml(str) {
     return String(str ?? '')
@@ -505,7 +616,8 @@ function render(data) {
     document.getElementById('waiting-count').textContent = waiting.length + ' antrean aktif';
     const listEl = document.getElementById('queue-list');
     if (waiting.length === 0) {
-        listEl.innerHTML = '<div class="empty-list">Tidak ada antrean yang sedang menunggu atau diproses hari ini.</div>';
+        const emptyTarget = data.selected_poli ? escapeHtml(data.selected_poli.name) : 'hari ini';
+        listEl.innerHTML = `<div class="empty-list">Tidak ada antrean yang sedang menunggu atau diproses untuk ${emptyTarget}.</div>`;
     } else {
         listEl.innerHTML = waiting.map(item => `
             <div class="queue-item ${item.status === 'dipanggil' ? 'is-calling' : ''}">
@@ -520,14 +632,18 @@ function render(data) {
     }
 
     const polis = data.polis || [];
+    const singlePoliMode = Boolean(data.selected_poli);
     document.getElementById('poli-grid').innerHTML = polis.map(p => {
         const cur = p.current;
         const nxt = p.next;
+        const poliLink = !singlePoliMode
+            ? `<a href="${escapeHtml(buildPoliDisplayUrl(p.code))}" class="poli-prefix" style="text-decoration:none;" title="Buka TV khusus ${escapeHtml(p.name)}">TV ${escapeHtml(p.queue_prefix)} ↗</a>`
+            : `<span class="poli-prefix">Prefix ${escapeHtml(p.queue_prefix)}</span>`;
         return `
             <div class="poli-card">
                 <div class="poli-card-head">
                     <span class="poli-name">${escapeHtml(p.name)}</span>
-                    <span class="poli-prefix">Prefix ${escapeHtml(p.queue_prefix)}</span>
+                    ${poliLink}
                 </div>
                 <div class="poli-current">
                     <div class="poli-code ${cur ? '' : 'is-empty'}">${cur ? escapeHtml(cur.queue_code) : '--'}</div>
@@ -569,41 +685,168 @@ function playChime() {
     } catch (_) {}
 }
 
-function announceCall(queueCode, poliName) {
+function clearSpeechTimers() {
+    if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; }
+    if (speakDelayTimer) { clearTimeout(speakDelayTimer); speakDelayTimer = null; }
+    if (nextPumpTimer) { clearTimeout(nextPumpTimer); nextPumpTimer = null; }
+}
+
+function detachSoundUnlock() {
+    if (unlockHandler) {
+        document.removeEventListener('pointerdown', unlockHandler);
+        unlockHandler = null;
+    }
+}
+
+function pumpSpeechQueue() {
+    nextPumpTimer = null;
+    if (speakingNow || !soundEnabled || speechQueue.length === 0) {
+        return;
+    }
+
+    const gen = speechGeneration;
+    const item = speechQueue.shift();
+    speakingNow = true;
+    playChime();
+
+    let finished = false;
+    const finishItem = (reason = 'end') => {
+        if (finished) return;
+        finished = true;
+        activeUtterance = null;
+        if (speechWatchdog) { clearTimeout(speechWatchdog); speechWatchdog = null; }
+        if (speakDelayTimer) { clearTimeout(speakDelayTimer); speakDelayTimer = null; }
+        if (reason === 'timeout' && 'speechSynthesis' in window) {
+            try { window.speechSynthesis.cancel(); } catch (_) {}
+        }
+        speakingNow = false;
+        if (gen === speechGeneration && soundEnabled) {
+            nextPumpTimer = setTimeout(pumpSpeechQueue, 250);
+        }
+    };
+
+    if (!('speechSynthesis' in window)) {
+        nextPumpTimer = setTimeout(() => finishItem('no-tts'), 700);
+        return;
+    }
+
+    try {
+        speechWatchdog = setTimeout(() => finishItem('timeout'), 12500);
+        speakDelayTimer = setTimeout(() => {
+            speakDelayTimer = null;
+            if (finished || gen !== speechGeneration || !soundEnabled) {
+                finishItem('aborted');
+                return;
+            }
+            try {
+                if (window.speechSynthesis.paused) {
+                    window.speechSynthesis.resume();
+                }
+                const utter = new SpeechSynthesisUtterance(item.text);
+                const voice = selectedVoice || pickIndonesianVoice();
+                if (voice) {
+                    utter.voice = voice;
+                }
+                utter.lang = voice?.lang || 'id-ID';
+                utter.rate = 0.92;
+                utter.pitch = 1.0;
+                utter.onend = () => finishItem('end');
+                utter.onerror = () => finishItem('error');
+                activeUtterance = utter;
+                window.speechSynthesis.speak(utter);
+            } catch (_) {
+                finishItem('error');
+            }
+        }, 420);
+    } catch (_) {
+        finishItem('error');
+    }
+}
+
+function announceEvent(ev) {
     const panel = document.getElementById('spotlight-panel');
     panel.classList.remove('is-calling-flash');
     void panel.offsetWidth;
     panel.classList.add('is-calling-flash');
 
-    if (!soundEnabled) return;
-    playChime();
+    const announceTextEl = document.getElementById('announce-text');
+    if (announceTextEl && ev.banner) {
+        announceTextEl.innerHTML = '<strong>Pengumuman:</strong> ' + escapeHtml(ev.banner);
+    }
 
-    if ('speechSynthesis' in window && queueCode) {
-        try {
-            window.speechSynthesis.cancel();
-            if (window.speechSynthesis.paused) {
-                window.speechSynthesis.resume();
-            }
-            const spokenCode = String(queueCode).replace('-', ', ').replace(/([A-Za-z0-9])/g, '$1 ').trim();
-            const utter = new SpeechSynthesisUtterance(`Nomor antrean ${spokenCode}, silakan menuju ${poliName || 'poli tujuan'}`);
-            utter.lang = 'id-ID';
-            utter.rate = 0.92;
-            setTimeout(() => window.speechSynthesis.speak(utter), 420);
-        } catch (_) {}
+    if (!soundEnabled) return;
+    speechQueue.push({ text: buildAnnouncementSpeech(ev) });
+    pumpSpeechQueue();
+}
+
+function setSoundEnabled(nextState, announceReady = false) {
+    detachSoundUnlock();
+    soundEnabled = nextState;
+    const btn = document.getElementById('btn-sound');
+    const lbl = document.getElementById('sound-label');
+    const bar = document.getElementById('announce-bar');
+    const txt = document.getElementById('announce-text');
+
+    btn.classList.toggle('is-active', soundEnabled);
+    lbl.textContent = soundEnabled ? 'Suara TTS: Aktif' : 'Suara TTS: Mati';
+    bar.classList.toggle('is-warn', !soundEnabled);
+
+    try {
+        localStorage.setItem('klinika_tv_sound', soundEnabled ? '1' : '0');
+    } catch (_) {}
+
+    if (soundEnabled) {
+        playChime();
+        pickIndonesianVoice();
+        if (announceReady && txt) {
+            txt.textContent = 'Suara panggilan TTS aktif. Pengumuman antrean & loket apotek akan dibacakan otomatis.';
+        }
+        pumpSpeechQueue();
+    } else {
+        speechGeneration++;
+        speechQueue.length = 0;
+        speakingNow = false;
+        activeUtterance = null;
+        clearSpeechTimers();
+        if ('speechSynthesis' in window) {
+            try { window.speechSynthesis.cancel(); } catch (_) {}
+        }
+        if (txt) {
+            txt.innerHTML = 'Klik tombol <strong>Suara TTS</strong> atau area ini untuk mengaktifkan panggilan suara otomatis ruang tunggu.';
+        }
     }
 }
 
 function toggleSound() {
-    soundEnabled = !soundEnabled;
-    const btn = document.getElementById('btn-sound');
-    const lbl = document.getElementById('sound-label');
-    btn.classList.toggle('is-active', soundEnabled);
-    lbl.textContent = soundEnabled ? 'Suara: Aktif' : 'Suara: Mati';
-    if (soundEnabled) {
-        playChime();
-    } else if ('speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
+    setSoundEnabled(!soundEnabled, true);
+}
+
+function enableSoundFromBanner() {
+    if (!soundEnabled) {
+        setSoundEnabled(true, true);
     }
+}
+
+function testVoice() {
+    if (!soundEnabled) {
+        setSoundEnabled(true, false);
+    }
+    const defaultPrefix = state.selected_poli?.queue_prefix || 'A';
+    const defaultPoliName = state.selected_poli?.name || 'Poli Umum';
+    const sample = state.spotlight
+        ? {
+            queue_code: state.spotlight.queue_code,
+            poli_name: state.spotlight.poli_name,
+            action_phrase: 'silakan menuju',
+            banner: `${state.spotlight.queue_code} • ${state.spotlight.poli_name} (Tes Suara)`,
+        }
+        : {
+            queue_code: `${defaultPrefix}-001`,
+            poli_name: defaultPoliName,
+            action_phrase: 'silakan menuju',
+            banner: `${defaultPrefix}-001 • ${defaultPoliName} (Tes Suara)`,
+        };
+    announceEvent(sample);
 }
 
 function togglePrivacy() {
@@ -632,7 +875,7 @@ function updateClock() {
 }
 
 async function pollDisplay() {
-    if (inFlight) return;
+    if (inFlight || document.hidden) return;
     inFlight = true;
     const pill = document.getElementById('live-pill');
     const pillText = document.getElementById('live-text');
@@ -651,7 +894,7 @@ async function pollDisplay() {
         pill.classList.remove('is-offline');
         pillText.textContent = 'LIVE';
 
-        const nextCallId = Number(next.latest_call_id || 0);
+        const nextEssentialLogId = Number(next.latest_essential_log_id || 0);
         const changed = next.version !== currentVersion;
 
         if (changed) {
@@ -660,10 +903,23 @@ async function pollDisplay() {
             render(state);
         }
 
-        if (nextCallId > lastCallId) {
-            announceCall(next.event_queue_code || next.spotlight?.queue_code, next.event_poli_name || next.spotlight?.poli_name);
-        }
-        lastCallId = Math.max(lastCallId, nextCallId);
+        const newEssentialLogs = (next.essential_events || []).filter(ev => Number(ev.id || 0) > lastEssentialLogId);
+        newEssentialLogs.forEach(ev => announceEvent(ev));
+        lastEssentialLogId = Math.max(lastEssentialLogId, nextEssentialLogId);
+
+        const activePharmacyKeys = new Set();
+        (next.pharmacy_ready_events || []).forEach(ev => {
+            activePharmacyKeys.add(ev.key);
+            if (!seenPharmacyKeys.has(ev.key)) {
+                seenPharmacyKeys.add(ev.key);
+                announceEvent(ev);
+            }
+        });
+        Array.from(seenPharmacyKeys).forEach(k => {
+            if (!activePharmacyKeys.has(k)) {
+                seenPharmacyKeys.delete(k);
+            }
+        });
     } catch (_) {
         pill.classList.add('is-offline');
         pillText.textContent = 'RECONNECTING';
@@ -676,6 +932,21 @@ async function pollDisplay() {
 document.addEventListener('visibilitychange', () => {
     if (!document.hidden) pollDisplay();
 });
+
+try {
+    if (localStorage.getItem('klinika_tv_sound') === '1') {
+        document.getElementById('announce-text').innerHTML =
+            'Preferensi suara tersimpan. <strong>Klik area layar mana saja</strong> untuk membuka blokir audio browser.';
+        unlockHandler = (e) => {
+            if (e.target && e.target.closest && e.target.closest('#btn-sound, #btn-test-voice')) {
+                detachSoundUnlock();
+                return;
+            }
+            if (!soundEnabled) setSoundEnabled(true, true);
+        };
+        document.addEventListener('pointerdown', unlockHandler);
+    }
+} catch (_) {}
 
 render(state);
 updateClock();

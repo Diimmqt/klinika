@@ -238,6 +238,10 @@ class ApotekerController extends Controller
     {
         $this->authorize();
 
+        if ($visit->medication_dispensed_at) {
+            return back()->with('error', 'Obat sudah diserahkan kepada pasien sehingga status resep tidak dapat diubah lagi.');
+        }
+
         $validated = $request->validate([
             'status' => 'required|in:diracik,siap_diserahkan',
             'pharmacist_notes' => 'nullable|string|max:1000',

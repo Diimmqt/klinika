@@ -20,10 +20,13 @@
             <h2 class="text-xl font-bold" style="color:var(--klinika-text)">Antrean pasien dokter</h2>
             <p class="text-sm klinika-muted mt-0.5">Monitoring antrean konsultasi medis, pemanggilan pasien, dan riwayat pemeriksaan poli.</p>
         </div>
+        @php
+            $selectedPoli = $poliId ? $polis->firstWhere('id', (int) $poliId) : null;
+        @endphp
         <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <a href="{{ route('queues.display') }}" target="_blank" rel="noopener"
+            <a href="{{ route('queues.display', array_filter(['poli' => $selectedPoli?->code])) }}" target="_blank" rel="noopener"
                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border klinika-border bg-white text-sm font-semibold transition-colors hover:bg-slate-50" style="color:var(--klinika-primary)">
-                Layar TV Antrean
+                {{ $selectedPoli ? 'TV ' . $selectedPoli->name : 'Layar TV Antrean' }}
             </a>
             <a href="{{ route('dokter.index') }}"
                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border klinika-border text-sm font-semibold transition-colors hover:bg-slate-50 shrink-0" style="color:var(--klinika-text)">
@@ -155,13 +158,26 @@
                                 <div>Mulai: {{ $q->started_at ? $q->started_at->format('H.i') : '-' }}</div>
                             </td>
                             <td class="py-3.5 px-5 text-right space-x-1">
-                                <a href="{{ route('dokter.rme', $q->visit->patient) }}"
-                                   class="inline-flex items-center px-2.5 py-1.5 rounded-lg border klinika-border hover:bg-slate-50 font-medium text-xs transition-colors" style="color:var(--klinika-text)">
-                                    RME
-                                </a>
+                                @if ($q->visit?->status !== 'completed')
+                                    <form method="POST" action="{{ route('queues.update-status', $q) }}" class="inline">
+                                        @csrf
+                                        @method('PATCH')
+                                        <input type="hidden" name="status" value="dipanggil">
+                                        <button type="submit"
+                                                class="inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors {{ $q->status === 'dipanggil' ? 'bg-slate-100 hover:bg-slate-200 text-slate-700' : 'bg-blue-600 hover:bg-blue-700 text-white' }}">
+                                            {{ $q->status === 'dipanggil' ? 'Panggil Ulang' : 'Panggil' }}
+                                        </button>
+                                    </form>
+                                @endif
+                                @if ($q->visit?->patient)
+                                    <a href="{{ route('dokter.rme', $q->visit->patient) }}"
+                                       class="inline-flex items-center px-2.5 py-1.5 rounded-lg border klinika-border hover:bg-slate-50 font-medium text-xs transition-colors" style="color:var(--klinika-text)">
+                                        RME
+                                    </a>
+                                @endif
                                 <a href="{{ route('dokter.examination', $q) }}"
                                    class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg klinika-primary text-white font-semibold text-xs">
-                                    {{ $q->status === 'selesai' ? 'Lihat medis' : 'Periksa' }} &rarr;
+                                    {{ $q->visit?->status === 'completed' ? 'Lihat medis' : 'Periksa' }} &rarr;
                                 </a>
                             </td>
                         </tr>

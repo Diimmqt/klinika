@@ -18,11 +18,31 @@ use Illuminate\View\View;
 
 class VisitController extends Controller
 {
+    private function authorizeVisitView(): void
+    {
+        $user = auth()->user();
+        abort_unless(
+            $user && ($user->hasAnyRole(['super_admin', 'admin_klinik', 'pendaftaran', 'perawat', 'dokter', 'apoteker', 'kasir', 'manajemen']) || $user->can('visit.view')),
+            403
+        );
+    }
+
+    private function authorizeVisitManage(): void
+    {
+        $user = auth()->user();
+        abort_unless(
+            $user && ($user->hasAnyRole(['super_admin', 'admin_klinik', 'pendaftaran']) || $user->can('visit.create')),
+            403
+        );
+    }
+
     /**
      * Display a listing of clinic visits with filter and search.
      */
     public function index(Request $request): View
     {
+        $this->authorizeVisitView();
+
         $search = trim((string) $request->input('search'));
         $status = (string) $request->input('status', '');
         $date = (string) $request->input('date', '');
@@ -83,6 +103,8 @@ class VisitController extends Controller
      */
     public function create(Request $request): View|RedirectResponse
     {
+        $this->authorizeVisitManage();
+
         $selectedPatient = null;
         if ($request->filled('patient_id')) {
             $selectedPatient = Patient::find($request->patient_id);
@@ -106,6 +128,8 @@ class VisitController extends Controller
      */
     public function createForPatient(Patient $patient): View
     {
+        $this->authorizeVisitManage();
+
         return view('visits.create', $this->buildCreateViewData($patient));
     }
 
@@ -144,6 +168,8 @@ class VisitController extends Controller
      */
     public function confirm(Request $request): View
     {
+        $this->authorizeVisitManage();
+
         $klinikId = auth()->check() ? User::activeClinicCode() : null;
 
         $request->validate([
@@ -197,6 +223,8 @@ class VisitController extends Controller
      */
     public function showConfirm(Request $request): View|RedirectResponse
     {
+        $this->authorizeVisitManage();
+
         $draft = $request->session()->get('visit_confirm_draft');
 
         $patient = null;
@@ -328,6 +356,8 @@ class VisitController extends Controller
      */
     public function store(StoreVisitRequest $request): RedirectResponse
     {
+        $this->authorizeVisitManage();
+
         try {
             $visit = DB::transaction(function () use ($request) {
                 $visitNumber = Visit::generateVisitNumber();
@@ -376,10 +406,10 @@ class VisitController extends Controller
             return redirect()
                 ->route('visits.show', $visit)
                 ->with('success', "Kunjungan berhasil dibuat untuk pasien '{$visit->patient->name}' dengan No. Antrean {$visit->queue->queue_code}.");
-        } catch (\Throwable $e) {
+        } catch (\Throwable) {
             return back()
                 ->withInput()
-                ->with('error', 'Gagal membuat kunjungan: ' . $e->getMessage());
+                ->with('error', 'Gagal membuat kunjungan.');
         }
     }
 
@@ -388,6 +418,8 @@ class VisitController extends Controller
      */
     public function show(Visit $visit): View
     {
+        $this->authorizeVisitView();
+
         $visit->load(['patient', 'poli', 'practitioner', 'queue.statusLogs.user', 'creator']);
 
         return view('visits.show', compact('visit'));
@@ -398,6 +430,8 @@ class VisitController extends Controller
      */
     public function destroy(Visit $visit): RedirectResponse
     {
+        $this->authorizeVisitManage();
+
         try {
             DB::transaction(function () use ($visit) {
                 $visit->update(['status' => 'cancelled']);
@@ -414,8 +448,8 @@ class VisitController extends Controller
             return redirect()
                 ->route('visits.index')
                 ->with('success', "Kunjungan {$visit->visit_number} berhasil dibatalkan.");
-        } catch (\Throwable $e) {
-            return back()->with('error', 'Gagal membatalkan kunjungan: ' . $e->getMessage());
+        } catch (\Throwable) {
+            return back()->with('error', 'Gagal membatalkan kunjungan.');
         }
     }
 }
