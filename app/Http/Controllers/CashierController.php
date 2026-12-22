@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashierShift;
+use App\Models\ClinicService;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\User;
@@ -180,12 +181,14 @@ class CashierController extends Controller
         $exam = $visit?->doctor_examination ?? [];
         $pharmacy = $visit?->pharmacy_data ?? [];
 
-        $formattedItems = collect($inv->items ?? [])->map(fn (array $item) => [
-            'name'     => $item['name'] ?? 'Item',
-            'source'   => $item['source'] ?? 'RME',
-            'quantity' => $item['quantity'] ?? 1,
-            'price'    => $this->rupiah($item['price'] ?? 0),
-            'subtotal' => $this->rupiah($item['subtotal'] ?? 0),
+        $formattedItems = collect($inv->items ?? [])->values()->map(fn (array $item, int $idx) => [
+            'index'            => $idx,
+            'name'             => $item['name'] ?? 'Item',
+            'source'           => $item['source'] ?? 'RME',
+            'quantity'         => $item['quantity'] ?? 1,
+            'price'            => $this->rupiah($item['price'] ?? 0),
+            'subtotal'         => $this->rupiah($item['subtotal'] ?? 0),
+            'is_cashier_added' => ($item['source'] ?? '') === 'Tambahan Kasir',
         ])->all();
 
         $logs = [];
@@ -236,7 +239,12 @@ class CashierController extends Controller
             'logs' => $logs,
         ];
 
-        return view('kasir.show', compact('invoiceData'));
+        $availableServices = ClinicService::where('is_active', true)
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get();
+
+        return view('kasir.show', compact('invoiceData', 'availableServices'));
     }
 
     /**
@@ -472,13 +480,17 @@ class CashierController extends Controller
         $billingData = null;
         if ($selectedVisit) {
             $preview = Invoice::syncFromVisit($selectedVisit);
-            $items = collect($preview?->items ?? []);
-            $services = $items->where('type', 'service')->map(fn ($i) => [
-                'name' => $i['name'],
-                'qty' => $i['quantity'],
-                'price' => $this->rupiah($i['price']),
-                'subtotal' => $this->rupiah($i['subtotal']),
-            ])->values()->all();
+            $items = collect($preview?->items ?? [])->values();
+            $services = $items->filter(fn ($i) => ($i['type'] ?? '') === 'service')
+                ->map(fn ($i, $idx) => [
+                    'index'            => $idx,
+                    'name'             => $i['name'],
+                    'source'           => $i['source'] ?? 'RME',
+                    'qty'              => $i['quantity'],
+                    'price'            => $this->rupiah($i['price']),
+                    'subtotal'         => $this->rupiah($i['subtotal']),
+                    'is_cashier_added' => ($i['source'] ?? '') === 'Tambahan Kasir',
+                ])->values()->all();
 
             $medicines = $items->where('type', 'medicine')->map(fn ($i) => [
                 'name' => $i['name'],
@@ -489,6 +501,7 @@ class CashierController extends Controller
 
             $billingData = [
                 'visit_id'           => $selectedVisit->id,
+                'invoice_number'     => $preview?->invoice_number,
                 'visit_number'       => $selectedVisit->visit_number,
                 'patient_name'       => $selectedVisit->patient?->name ?? '—',
                 'mrn'                => $selectedVisit->patient?->medical_record_number ?? '—',
@@ -510,7 +523,12 @@ class CashierController extends Controller
             ];
         }
 
-        return view('kasir.billing', compact('billingData', 'eligibleVisits'));
+        $availableServices = ClinicService::where('is_active', true)
+            ->orderBy('category')
+            ->orderBy('name')
+            ->get();
+
+        return view('kasir.billing', compact('billingData', 'eligibleVisits', 'availableServices'));
     }
 
     /**
@@ -535,6 +553,84 @@ class CashierController extends Controller
         return redirect()
             ->route('kasir.invoices')
             ->with('info', 'Belum ada kunjungan layak tagih yang dipilih.');
+    }
+
+    /**
+     * Tambahkan item layanan tambahan dari Master Tarif Klinik (harga terkunci mengikuti Admin Klinik).
+     */
+    public function addServiceItem(Request $request, string $invoice): RedirectResponse
+    {
+        $this->authorizeKasir();
+
+        $inv = Invoice::where('invoice_number', $invoice)->firstOrFail();
+        if ($inv->status === 'paid') {
+            return back()->with('error', 'Invoice yang sudah lunas tidak dapat diubah.');
+        }
+
+        $validated = $request->validate([
+            'clinic_service_id' => ['required', 'integer'],
+            'quantity' => ['nullable', 'integer', 'min:1', 'max:99'],
+        ]);
+
+        $service = ClinicService::where('is_active', true)->findOrFail((int) $validated['clinic_service_id']);
+        $qty = max(1, (int) ($validated['quantity'] ?? 1));
+
+        $items = is_array($inv->items) ? $inv->items : [];
+        $items[] = [
+            'name' => $service->name,
+            'type' => 'service',
+            'source' => 'Tambahan Kasir',
+            'service_id' => $service->id,
+            'quantity' => $qty,
+            'price' => $service->price,
+            'subtotal' => $service->price * $qty,
+        ];
+
+        $this->recalculateInvoiceTotals($inv, $items);
+
+        return back()->with('success', "Layanan '{$service->name}' ({$service->formatted_price} × {$qty}) ditambahkan ke tagihan.");
+    }
+
+    /**
+     * Hapus item layanan tambahan yang ditambahkan kasir (item asal RME tidak dapat dihapus kasir).
+     */
+    public function removeServiceItem(string $invoice, int $index): RedirectResponse
+    {
+        $this->authorizeKasir();
+
+        $inv = Invoice::where('invoice_number', $invoice)->firstOrFail();
+        if ($inv->status === 'paid') {
+            return back()->with('error', 'Invoice yang sudah lunas tidak dapat diubah.');
+        }
+
+        $items = array_values(is_array($inv->items) ? $inv->items : []);
+        if (! isset($items[$index])) {
+            return back()->with('error', 'Item layanan tidak ditemukan.');
+        }
+
+        if (($items[$index]['source'] ?? '') !== 'Tambahan Kasir') {
+            return back()->with('error', 'Item layanan dari pemeriksaan RME tidak dapat dihapus oleh kasir.');
+        }
+
+        $removedName = $items[$index]['name'] ?? 'Item';
+        unset($items[$index]);
+        $this->recalculateInvoiceTotals($inv, array_values($items));
+
+        return back()->with('success', "Item tambahan '{$removedName}' dihapus dari tagihan.");
+    }
+
+    private function recalculateInvoiceTotals(Invoice $inv, array $items): void
+    {
+        $servicesAmount = (int) collect($items)->where('type', 'service')->sum('subtotal');
+        $medicinesAmount = (int) collect($items)->where('type', 'medicine')->sum('subtotal');
+        $totalAmount = max(0, $servicesAmount + $medicinesAmount - (int) $inv->discount_amount + (int) $inv->tax_amount);
+
+        $inv->update([
+            'items' => $items,
+            'services_amount' => $servicesAmount,
+            'medicines_amount' => $medicinesAmount,
+            'total_amount' => $totalAmount,
+        ]);
     }
 
     /**

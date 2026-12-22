@@ -23,6 +23,7 @@ class VisitAndQueueTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->seed(\Database\Seeders\RbacSeeder::class);
 
         $this->user = User::create([
             'name' => 'Petugas Pendaftaran',
@@ -56,10 +57,7 @@ class VisitAndQueueTest extends TestCase
             'created_by' => $this->user->id,
         ]);
 
-        \Spatie\Permission\Models\Role::firstOrCreate(['name' => 'pendaftaran', 'guard_name' => 'web']);
         $this->user->assignRole('pendaftaran');
-        \Spatie\Permission\Models\Permission::firstOrCreate(['name' => 'patient.view']);
-        $this->user->givePermissionTo('patient.view');
 
         $this->actingAs($this->user);
     }

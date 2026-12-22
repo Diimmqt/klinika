@@ -18,10 +18,12 @@
             <h2 class="text-xl font-bold" style="color:var(--klinika-text)">Kunjungan pasien</h2>
             <p class="text-sm klinika-muted mt-0.5">Satu baris adalah satu encounter, bukan satu identitas pasien.</p>
         </div>
+        @can('visit.create')
         <a href="{{ route('patients.index') }}"
            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white transition-opacity hover:opacity-90 klinika-primary">
             + Daftarkan kunjungan <span class="sr-only">Daftarkan Kunjungan Baru</span>
         </a>
+        @endcan
     </div>
 
     {{-- 3 Stat Cards --}}

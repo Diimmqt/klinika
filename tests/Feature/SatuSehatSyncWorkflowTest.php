@@ -28,6 +28,8 @@ class SatuSehatSyncWorkflowTest extends TestCase
 
     protected User $adminA;
 
+    protected User $pendaftaranA;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -45,6 +47,9 @@ class SatuSehatSyncWorkflowTest extends TestCase
 
         $this->adminA = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
         $this->adminA->assignRole('admin_klinik');
+
+        $this->pendaftaranA = User::factory()->create(['klinik_id' => 'KSS-01', 'is_active' => true]);
+        $this->pendaftaranA->assignRole('pendaftaran');
     }
 
     public function test_tahap5_poli_and_practitioner_sync_using_own_clinic_organization_and_token(): void
@@ -108,7 +113,7 @@ class SatuSehatSyncWorkflowTest extends TestCase
         ]);
 
         // 1. Pasien tanpa NIK tetap tersimpan lokal dg status Belum Sinkron IHS + tombol Cari Ulang IHS
-        $this->actingAs($this->adminA)->post(route('patients.store'), [
+        $this->actingAs($this->pendaftaranA)->post(route('patients.store'), [
             'name' => 'Tanpa KTP',
             'gender' => 'L',
             'birth_place' => 'Bandung',
@@ -118,7 +123,7 @@ class SatuSehatSyncWorkflowTest extends TestCase
         $patient = Patient::forClinic('KSS-01')->where('name', 'Tanpa KTP')->firstOrFail();
         $this->assertNull($patient->satusehat_ihs_number);
 
-        $this->actingAs($this->adminA)->get(route('patients.show', $patient))
+        $this->actingAs($this->pendaftaranA)->get(route('patients.show', $patient))
             ->assertOk()
             ->assertSee('Belum Sinkron IHS')
             ->assertSee('Cari Ulang IHS');
@@ -132,7 +137,7 @@ class SatuSehatSyncWorkflowTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs($this->adminA)->post(route('visits.store'), [
+        $this->actingAs($this->pendaftaranA)->post(route('visits.store'), [
             'patient_id' => $patient->id,
             'poli_id' => $poli->id,
             'visit_date' => date('Y-m-d'),
@@ -145,11 +150,11 @@ class SatuSehatSyncWorkflowTest extends TestCase
 
         // 3. Lengkapi NIK + Cari Ulang IHS
         $patient->update(['nik' => '3273010101900001']);
-        $this->actingAs($this->adminA)->post(route('patients.sync-ihs', $patient))->assertRedirect();
+        $this->actingAs($this->pendaftaranA)->post(route('patients.sync-ihs', $patient))->assertRedirect();
         $this->assertSame('P-DEWASA-KSS', $patient->fresh()->satusehat_ihs_number);
 
         // 4. Bayi baru lahir pakai NIK Ibu
-        $this->actingAs($this->adminA)->post(route('patients.store'), [
+        $this->actingAs($this->pendaftaranA)->post(route('patients.store'), [
             'mother_nik' => '3273010101950009',
             'name' => 'Bayi Ny. Ani',
             'gender' => 'P',
@@ -213,7 +218,7 @@ class SatuSehatSyncWorkflowTest extends TestCase
         ]);
 
         // 1. Pendaftaran -> Encounter Arrived
-        $this->actingAs($this->adminA)->post(route('visits.store'), [
+        $this->actingAs($this->pendaftaranA)->post(route('visits.store'), [
             'patient_id' => $patient->id,
             'poli_id' => $poli->id,
             'visit_date' => date('Y-m-d'),
@@ -321,7 +326,7 @@ class SatuSehatSyncWorkflowTest extends TestCase
             'created_by' => $this->adminA->id,
         ]);
 
-        $this->actingAs($this->adminA)->post(route('visits.store'), [
+        $this->actingAs($this->pendaftaranA)->post(route('visits.store'), [
             'patient_id' => $patientA->id,
             'poli_id' => $poliA->id,
             'visit_date' => date('Y-m-d'),
@@ -354,11 +359,20 @@ class SatuSehatSyncWorkflowTest extends TestCase
             ->assertSee($visitA->visit_number)
             ->assertSee('Kirim Ulang (Retry)');
 
-        // Admin Klinik B TIDAK melihat & DILARANG retry kunjungan Klinik A maupun buat kunjungan pakai pasien Klinik A
+        // Admin Klinik B TIDAK melihat & DILARANG retry kunjungan Klinik A maupun akses pendaftaran/buat kunjungan
         $adminB = User::factory()->create(['klinik_id' => 'KBS-02', 'is_active' => true]);
         $adminB->assignRole('admin_klinik');
 
+        $pendaftaranB = User::factory()->create(['klinik_id' => 'KBS-02', 'is_active' => true]);
+        $pendaftaranB->assignRole('pendaftaran');
+
         $this->actingAs($adminB)->post(route('visits.store'), [
+            'patient_id' => $patientA->id,
+            'poli_id' => $poliA->id,
+            'visit_date' => date('Y-m-d'),
+        ])->assertForbidden();
+
+        $this->actingAs($pendaftaranB)->post(route('visits.store'), [
             'patient_id' => $patientA->id,
             'poli_id' => $poliA->id,
             'visit_date' => date('Y-m-d'),
@@ -505,8 +519,8 @@ class SatuSehatSyncWorkflowTest extends TestCase
     {
         Http::fake([
             '*/accesstoken*' => Http::response(['access_token' => 'tok-kss-01', 'expires_in' => 1799], 200),
-            '*/Encounter' => Http::response(['resourceType' => 'Encounter', 'id' => 'ENC-EXT-1'], 201),
             '*/Encounter/ENC-EXT-1' => Http::response(['resourceType' => 'Encounter', 'id' => 'ENC-EXT-1'], 200),
+            '*/Encounter*' => Http::response(['resourceType' => 'Encounter', 'id' => 'ENC-EXT-1'], 201),
             '*/Observation' => Http::response(['resourceType' => 'Observation', 'id' => 'OBS-EXT'], 201),
             '*/AllergyIntolerance' => Http::response(['resourceType' => 'AllergyIntolerance', 'id' => 'ALG-EXT'], 201),
             '*/Condition' => Http::response(['resourceType' => 'Condition', 'id' => 'COND-EXT'], 201),
@@ -563,7 +577,7 @@ class SatuSehatSyncWorkflowTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs($this->adminA)->post(route('visits.store'), [
+        $this->actingAs($this->pendaftaranA)->post(route('visits.store'), [
             'patient_id' => $patient->id,
             'poli_id' => $poli->id,
             'visit_date' => date('Y-m-d'),
@@ -651,7 +665,7 @@ class SatuSehatSyncWorkflowTest extends TestCase
             'created_by' => $this->adminA->id,
         ]);
 
-        $this->actingAs($this->adminA)->delete(route('visits.destroy', $visitToCancel))->assertRedirect(route('visits.index'));
+        $this->actingAs($this->pendaftaranA)->delete(route('visits.destroy', $visitToCancel))->assertRedirect(route('visits.index'));
 
         $this->assertDatabaseHas('satusehat_sync_logs', [
             'klinik_id' => 'KSS-01',

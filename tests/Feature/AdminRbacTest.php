@@ -406,17 +406,28 @@ class AdminRbacTest extends TestCase
             return $u;
         };
 
-        // 1. Admin Klinik: kelola operasional, poli, nakes, pengguna klinik, satusehat, pendaftaran, laporan; dilarang ke fitur klinis/kasir/apotek/platform
+        // 1. Admin Klinik: kelola operasional, poli, nakes, tarif layanan, pengguna klinik, satusehat, laporan; dilarang ke fitur pendaftaran/pasien/antrean/klinis/kasir/apotek/platform
         $adminKlinik = $makeUser('admin_klinik');
         $this->actingAs($adminKlinik);
-        $this->get(route('admin.operasional'))->assertOk();
+        $this->get(route('admin.operasional'))
+            ->assertOk()
+            ->assertSee('Tarif layanan')
+            ->assertSee('Integrasi SATUSEHAT')
+            ->assertDontSee(route('patients.index'), false)
+            ->assertDontSee(route('visits.index'), false)
+            ->assertDontSee(route('queues.index'), false);
         $this->get(route('polis.index'))->assertOk();
         $this->get(route('practitioners.index'))->assertOk();
         $this->get(route('admin.users.index'))->assertOk();
         $this->get(route('admin.satusehat.index'))->assertOk();
-        $this->get(route('pendaftaran.dashboard'))->assertOk();
         $this->get(route('manajemen.index'))->assertOk();
 
+        $this->get(route('pendaftaran.dashboard'))->assertForbidden();
+        $this->get(route('patients.index'))->assertForbidden();
+        $this->get(route('patients.create'))->assertForbidden();
+        $this->get(route('visits.index'))->assertForbidden();
+        $this->get(route('visits.create'))->assertForbidden();
+        $this->get(route('queues.index'))->assertForbidden();
         $this->get(route('perawat.index'))->assertForbidden();
         $this->get(route('dokter.index'))->assertForbidden();
         $this->get(route('apoteker.index'))->assertForbidden();

@@ -28,12 +28,12 @@
                 Edit pasien
             </a>
             @endcan
-            @if(auth()->user()?->hasAnyRole(['pendaftaran', 'admin_klinik', 'super_admin']) || auth()->user()?->can('visit.create'))
+            @can('visit.create')
             <a href="{{ route('patients.visits.create', $patient) }}"
                class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white transition-opacity hover:opacity-90 klinika-primary">
                 + Buat Kunjungan
             </a>
-            @endif
+            @endcan
         </div>
     </div>
 

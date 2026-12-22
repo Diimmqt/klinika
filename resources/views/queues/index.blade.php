@@ -12,6 +12,7 @@
             <h2 class="text-2xl font-bold text-slate-900 tracking-tight">Antrean Pasien</h2>
             <p class="text-sm text-slate-500 mt-1">Monitoring dan pengelolaan status pemanggilan antrean per poli klinik.</p>
         </div>
+        @can('visit.create')
         <div class="flex items-center gap-3">
             <a href="{{ route('visits.create') }}" 
                class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-medium text-sm shadow-sm shadow-teal-200 transition-all hover:shadow-md">
@@ -21,6 +22,7 @@
                 <span>+ Buat Kunjungan & Antrean</span>
             </a>
         </div>
+        @endcan
     </div>
 
     <!-- Papan Monitor Antrean Aktif Per Poli (Live Call Board) -->
@@ -194,6 +196,7 @@
 
                             <!-- Tombol Aksi Status -->
                             <td class="py-4 px-5 text-right space-x-1">
+                                @can('queue.call')
                                 @if ($q->status === 'menunggu')
                                     <form method="POST" action="{{ route('queues.update-status', $q) }}" class="inline">
                                         @csrf
@@ -237,6 +240,7 @@
                                 @else
                                     <span class="text-xs text-slate-400 font-medium italic">Selesai Dilayani</span>
                                 @endif
+                                @endcan
 
                                 <a href="{{ route('visits.show', $q->visit) }}" 
                                    class="inline-block px-2 py-1.5 text-xs text-slate-400 hover:text-teal-600"

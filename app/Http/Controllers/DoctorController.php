@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Jobs\SyncSatuSehat;
+use App\Models\ClinicService;
 use App\Models\Invoice;
 use App\Models\Medicine;
 use App\Models\Patient;
@@ -207,6 +208,19 @@ class DoctorController extends Controller
             ['code' => '90.59', 'name' => 'Pemeriksaan GDS Point of Care'],
             ['code' => '96.52', 'name' => 'Ekstraksi Cerumen'],
         ];
+
+        $existingActionNames = array_map(fn (array $item) => strtolower($item['name']), $commonIcd9);
+        ClinicService::where('is_active', true)
+            ->whereIn('category', ['Konsultasi', 'Tindakan Medis'])
+            ->orderBy('name')
+            ->get(['name', 'icd9_code'])
+            ->each(function (ClinicService $srv) use (&$commonIcd9, &$existingActionNames): void {
+                $lower = strtolower(trim($srv->name));
+                if (! in_array($lower, $existingActionNames, true)) {
+                    $commonIcd9[] = ['code' => $srv->icd9_code ?: $srv->name, 'name' => $srv->name];
+                    $existingActionNames[] = $lower;
+                }
+            });
         $medicines = Medicine::where('is_active', true)->orderBy('name')->get(['id', 'name', 'strength', 'kfa_code']);
 
         return view('doctor.examination', compact(

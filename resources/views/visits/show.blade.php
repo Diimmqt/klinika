@@ -24,6 +24,7 @@
                 <span>Cetak Tiket</span>
             </button>
 
+            @can('visit.cancel')
             @if ($visit->status !== 'cancelled' && $visit->status !== 'completed')
                 <button type="button" 
                         onclick="document.getElementById('cancelVisitModal').classList.remove('hidden')"
@@ -34,6 +35,7 @@
                     <span>Batalkan Kunjungan</span>
                 </button>
             @endif
+            @endcan
         </div>
     </div>
 
@@ -152,6 +154,7 @@
 
 </div>
 
+@can('visit.cancel')
 <!-- Modal Konfirmasi Pembatalan Kunjungan -->
 <div id="cancelVisitModal" class="fixed inset-0 z-50 hidden bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-100 space-y-4">
@@ -187,4 +190,5 @@
         </form>
     </div>
 </div>
+@endcan
 @endsection

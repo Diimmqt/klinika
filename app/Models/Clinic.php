@@ -65,6 +65,13 @@ class Clinic extends Model
         ];
     }
 
+    protected static function booted(): void
+    {
+        static::created(function (self $clinic): void {
+            ClinicService::seedDefaultsForClinic($clinic->code);
+        });
+    }
+
     public function users(): HasMany
     {
         return $this->hasMany(User::class, 'klinik_id', 'code');

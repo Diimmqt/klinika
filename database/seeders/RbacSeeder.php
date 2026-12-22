@@ -117,11 +117,7 @@ class RbacSeeder extends Seeder
 
         Role::findByName('admin_klinik', 'web')->syncPermissions([
             'user.view', 'user.create', 'user.update',
-            'role.view', 'permission.view',
             'master.view', 'master.create', 'master.update', 'master.delete',
-            'patient.view', 'patient.create', 'patient.update',
-            'visit.view', 'visit.create', 'visit.update', 'visit.cancel',
-            'queue.view', 'queue.create',
             'report.view',
         ]);
 

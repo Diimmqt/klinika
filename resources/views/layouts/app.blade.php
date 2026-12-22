@@ -90,30 +90,6 @@
                 <span>Dashboard</span>
             </a>
 
-            <a href="{{ route('patients.index') }}"
-               class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('patients.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
-                @if(request()->routeIs('patients.*'))
-                    <span class="text-sm font-bold leading-none"></span>
-                @endif
-                <span>Data pasien</span>
-            </a>
-
-            <a href="{{ route('visits.index') }}"
-               class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('visits.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
-                @if(request()->routeIs('visits.*'))
-                    <span class="text-sm font-bold leading-none"></span>
-                @endif
-                <span>Kunjungan</span>
-            </a>
-
-            <a href="{{ route('queues.index') }}"
-               class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('queues.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
-                @if(request()->routeIs('queues.*'))
-                    <span class="text-sm font-bold leading-none"></span>
-                @endif
-                <span>Antrean</span>
-            </a>
-
             <a href="{{ route('admin.master.poli') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('admin.master.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('admin.master.*'))
@@ -136,6 +112,14 @@
                     <span class="text-sm font-bold leading-none"></span>
                 @endif
                 <span>Tenaga kesehatan</span>
+            </a>
+
+            <a href="{{ route('services.index') }}"
+               class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('services.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
+                @if(request()->routeIs('services.*'))
+                    <span class="text-sm font-bold leading-none"></span>
+                @endif
+                <span>Tarif layanan</span>
             </a>
 
             <a href="{{ route('manajemen.index') }}"
@@ -512,6 +496,42 @@
         </main>
     </div>
 
+    <script>
+    (function () {
+        function formatRibuanTitik(raw) {
+            const digits = String(raw || '').replace(/\D/g, '');
+            if (!digits) return '';
+            const normalized = digits.replace(/^0+(?=\d)/, '');
+            return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        }
+
+        function attachRupiahFormatter(input) {
+            if (input.value) {
+                input.value = formatRibuanTitik(input.value);
+            }
+            input.addEventListener('input', function () {
+                const start = input.selectionStart ?? input.value.length;
+                const digitsBefore = input.value.slice(0, start).replace(/\D/g, '').length;
+                const formatted = formatRibuanTitik(input.value);
+                input.value = formatted;
+
+                if (document.activeElement === input && typeof input.setSelectionRange === 'function') {
+                    let pos = 0;
+                    let seen = 0;
+                    while (pos < formatted.length && seen < digitsBefore) {
+                        if (/\d/.test(formatted[pos])) seen++;
+                        pos++;
+                    }
+                    input.setSelectionRange(pos, pos);
+                }
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', function () {
+            document.querySelectorAll('[data-rupiah-input]').forEach(attachRupiahFormatter);
+        });
+    })();
+    </script>
     @stack('scripts')
 </body>
 </html>

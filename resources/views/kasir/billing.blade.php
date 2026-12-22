@@ -103,15 +103,67 @@
                             <tbody class="divide-y" style="border-color:var(--klinika-border)">
                                 @foreach ($billingData['services'] as $srv)
                                     <tr class="hover:bg-gray-50 transition-colors">
-                                        <td class="px-4 py-3 text-xs font-medium" style="color:var(--klinika-text)">{{ $srv['name'] }}</td>
+                                        <td class="px-4 py-3 text-xs font-medium" style="color:var(--klinika-text)">
+                                            {{ $srv['name'] }}
+                                            @if(!empty($srv['is_cashier_added']))
+                                                <span class="ml-1.5 px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 text-[10px] font-semibold">Tambahan Kasir</span>
+                                            @endif
+                                        </td>
                                         <td class="px-4 py-3 text-xs" style="color:var(--klinika-text)">{{ $srv['qty'] }}</td>
                                         <td class="px-4 py-3 text-xs" style="color:var(--klinika-text)">{{ $srv['price'] }}</td>
-                                        <td class="px-4 py-3 text-xs font-medium" style="color:var(--klinika-text)">{{ $srv['subtotal'] }}</td>
+                                        <td class="px-4 py-3 text-xs font-medium" style="color:var(--klinika-text)">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span>{{ $srv['subtotal'] }}</span>
+                                                @if(!empty($srv['is_cashier_added']) && !empty($billingData['invoice_number']))
+                                                    <form method="POST" action="{{ route('kasir.items.remove', [$billingData['invoice_number'], $srv['index']]) }}">
+                                                        @csrf
+                                                        @method('DELETE')
+                                                        <button type="submit" class="text-[11px] font-medium text-rose-600 hover:underline cursor-pointer">
+                                                            Hapus
+                                                        </button>
+                                                    </form>
+                                                @endif
+                                            </div>
+                                        </td>
                                     </tr>
                                 @endforeach
                             </tbody>
                         </table>
                     </div>
+                    @if(!empty($billingData['invoice_number']) && $availableServices->isNotEmpty())
+                        <div class="p-4 border-t klinika-border bg-[#FAFCFC]">
+                            <form method="POST" action="{{ route('kasir.items.add', $billingData['invoice_number']) }}" class="flex flex-col sm:flex-row sm:items-end gap-3">
+                                @csrf
+                                <div class="flex-1">
+                                    <label for="billing_clinic_service_id" class="block text-[11px] font-semibold mb-1" style="color:var(--klinika-text)">
+                                        Tambah layanan dari Master Tarif
+                                    </label>
+                                    <select id="billing_clinic_service_id" name="clinic_service_id" required
+                                            class="w-full px-3 py-2 text-xs rounded-lg border bg-white focus:outline-none"
+                                            style="border-color:var(--klinika-border);color:var(--klinika-text)">
+                                        @foreach($availableServices as $srvOption)
+                                            <option value="{{ $srvOption->id }}">{{ $srvOption->name }} — {{ $srvOption->formatted_price }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                                <div class="w-full sm:w-20">
+                                    <label for="billing_service_qty" class="block text-[11px] font-semibold mb-1" style="color:var(--klinika-text)">
+                                        Qty
+                                    </label>
+                                    <input type="number" id="billing_service_qty" name="quantity" value="1" min="1" max="99"
+                                           class="w-full px-3 py-2 text-xs rounded-lg border bg-white focus:outline-none"
+                                           style="border-color:var(--klinika-border);color:var(--klinika-text)">
+                                </div>
+                                <button type="submit"
+                                        class="px-4 py-2 rounded-lg klinika-primary text-white text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shrink-0">
+                                    + Tambah layanan
+                                </button>
+                            </form>
+                            <p class="text-[11px] klinika-muted mt-1.5">
+                                Harga satuan terkunci mengikuti Master Tarif Layanan yang diatur Admin Klinik.
+                            </p>
+                        </div>
+                    @endif
                 </div>
 
                 {{-- Tabel 2: Obat --}}

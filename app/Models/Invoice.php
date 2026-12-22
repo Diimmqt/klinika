@@ -121,16 +121,48 @@ class Invoice extends Model
         }
 
         $klinikId = (string) ($visit->klinik_id ?: User::activeClinicCode());
+        $catalog = ClinicService::withoutClinicScope()
+            ->where('klinik_id', $klinikId)
+            ->get();
+        $activeCatalog = $catalog->where('is_active', true);
+
+        $findService = function (string $name = '', ?string $icd9Code = null, ?string $category = null) use ($activeCatalog, $catalog): ?ClinicService {
+            foreach ([$activeCatalog, $catalog] as $pool) {
+                if ($icd9Code !== null && trim($icd9Code) !== '') {
+                    $byCode = $pool->first(fn (ClinicService $s) => strcasecmp((string) $s->icd9_code, trim($icd9Code)) === 0);
+                    if ($byCode) {
+                        return $byCode;
+                    }
+                }
+                if (trim($name) !== '') {
+                    $byName = $pool->first(fn (ClinicService $s) => strcasecmp(trim($s->name), trim($name)) === 0);
+                    if ($byName) {
+                        return $byName;
+                    }
+                }
+            }
+
+            if ($category !== null) {
+                return $activeCatalog->firstWhere('category', $category)
+                    ?? $catalog->firstWhere('category', $category);
+            }
+
+            return null;
+        };
+
         $items = [];
 
         if (! empty($visit->assessment_data['vital_signs'])) {
+            $initialService = $findService('Pemeriksaan awal', null, 'Pemeriksaan Awal');
+            $initialPrice = $initialService?->price ?? 20000;
             $items[] = [
-                'name' => 'Pemeriksaan awal',
+                'name' => $initialService?->name ?? 'Pemeriksaan awal',
                 'type' => 'service',
                 'source' => 'RME Perawat',
+                'service_id' => $initialService?->id,
                 'quantity' => 1,
-                'price' => 20000,
-                'subtotal' => 20000,
+                'price' => $initialPrice,
+                'subtotal' => $initialPrice,
             ];
         }
 
@@ -141,25 +173,40 @@ class Invoice extends Model
                 if ($actName === '') {
                     continue;
                 }
-                $price = stripos($actName, 'konsultasi') !== false ? 80000 : 35000;
+                $actCode = isset($act['code']) ? (string) $act['code'] : null;
+                $isConsult = stripos($actName, 'konsultasi') !== false;
+                $matched = $findService($actName, $actCode, $isConsult ? 'Konsultasi' : null);
+                $price = $matched?->price ?? ($isConsult ? 80000 : 35000);
                 $items[] = [
                     'name' => $actName,
                     'type' => 'service',
                     'source' => 'RME final',
+                    'service_id' => $matched?->id,
                     'quantity' => 1,
                     'price' => $price,
                     'subtotal' => $price,
                 ];
             }
         } else {
+            $consultService = $findService('Konsultasi dokter', null, 'Konsultasi');
+            $consultPrice = $consultService?->price ?? 80000;
             $items[] = [
                 'name' => 'Konsultasi dokter',
                 'type' => 'service',
                 'source' => 'RME final',
+                'service_id' => $consultService?->id,
                 'quantity' => 1,
-                'price' => 80000,
-                'subtotal' => 80000,
+                'price' => $consultPrice,
+                'subtotal' => $consultPrice,
             ];
+        }
+
+        if ($existing && is_array($existing->items)) {
+            foreach ($existing->items as $existingItem) {
+                if (($existingItem['source'] ?? '') === 'Tambahan Kasir') {
+                    $items[] = $existingItem;
+                }
+            }
         }
 
         foreach ($visit->prescriptions as $rx) {
