@@ -5,7 +5,9 @@
 <section aria-label="Ajakan mulai menggunakan KLINIKA" class="bg-white pb-16 sm:pb-20 lg:pb-24">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {{-- Exact Figma 351:11 soft-mint rounded callout --}}
-        <div data-reveal class="bg-[#E8F5F3] border border-[#CAE3DE]/80 rounded-[20px] px-6 py-12 sm:px-12 sm:py-14 text-center">
+        <div data-reveal="scale" class="relative overflow-hidden bg-[#E8F5F3] border border-[#CAE3DE]/80 rounded-[20px] px-6 py-12 sm:px-12 sm:py-14 text-center">
+            <div class="pointer-events-none absolute -top-20 right-10 w-56 h-56 rounded-full bg-[#087F83]/8 blur-2xl" aria-hidden="true"></div>
+            <div class="pointer-events-none absolute -bottom-20 left-10 w-56 h-56 rounded-full bg-[#087F83]/8 blur-2xl" aria-hidden="true"></div>
             <p class="text-xs font-semibold tracking-[0.08em] uppercase text-[#087F83]">
                 Langkah berikutnya untuk klinik Anda
             </p>

@@ -25,14 +25,14 @@
         <div class="mt-12 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
             @foreach ($features as $feature)
                 <article data-reveal
-                         style="transition-delay: {{ $loop->index * 55 }}ms"
-                         class="group rounded-[12px] border p-6 flex flex-col justify-between min-h-[228px] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgba(8,127,131,0.08)] {{ $feature['featured'] ? 'bg-[#E8F5F3] border-[#CAE3DE] hover:border-[#087F83]/50' : 'bg-[#FAFCFC] border-[#DDE8E8] hover:border-[#087F83]/45 hover:bg-white' }}">
+                         style="--reveal-delay: {{ $loop->index * 60 }}ms"
+                         class="klinika-card-lift group rounded-[12px] border p-6 flex flex-col justify-between min-h-[248px] hover:shadow-[0_14px_32px_rgba(8,127,131,0.10)] {{ $feature['featured'] ? 'bg-[#E8F5F3] border-[#CAE3DE] hover:border-[#087F83]/50' : 'bg-[#FAFCFC] border-[#DDE8E8] hover:border-[#087F83]/45 hover:bg-white' }}">
                     <div>
                         <div class="flex items-center justify-between gap-3">
                             <span class="text-[13px] font-semibold text-[#087F83] tracking-wide">
                                 {{ $feature['number'] }}
                             </span>
-                            <span class="w-9 h-9 rounded-lg flex items-center justify-center {{ $feature['featured'] ? 'bg-white/80 text-[#087F83]' : 'bg-[#E8F5F3] text-[#087F83]' }}" aria-hidden="true">
+                            <span class="w-9 h-9 rounded-lg flex items-center justify-center transition-colors duration-200 group-hover:bg-[#087F83] group-hover:text-white {{ $feature['featured'] ? 'bg-white/85 text-[#087F83]' : 'bg-[#E8F5F3] text-[#087F83]' }}" aria-hidden="true">
                                 @switch($feature['icon'])
                                     @case('users')
                                         <svg class="w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
@@ -73,6 +73,16 @@
                         <p class="mt-2.5 text-sm text-[#627680] leading-[1.6]">
                             {{ $feature['description'] }}
                         </p>
+
+                        @if (! empty($feature['tags']))
+                            <div class="mt-4 flex flex-wrap gap-1.5">
+                                @foreach ($feature['tags'] as $tag)
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-md text-[11px] font-medium {{ $feature['featured'] ? 'bg-white/80 text-[#087F83]' : 'bg-[#E8F5F3] text-[#087F83]' }}">
+                                        {{ $tag }}
+                                    </span>
+                                @endforeach
+                            </div>
+                        @endif
                     </div>
 
                     <a href="#preview-dashboard"

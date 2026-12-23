@@ -81,9 +81,9 @@
                 </div>
             </div>
             <div class="pt-6">
-                <a href="{{ route('admin.master.poli') }}"
+                <a href="{{ route('polis.index') }}"
                    class="inline-block px-4 py-2 rounded-lg border klinika-border text-xs font-semibold hover:bg-slate-50 transition-colors" style="color:var(--klinika-text)">
-                    Lihat master data
+                    Lihat data poli
                 </a>
             </div>
         </div>
@@ -121,12 +121,7 @@
             </table>
         </div>
         <div class="px-5 py-3 border-t klinika-border flex flex-col sm:flex-row items-center justify-between gap-2 text-xs klinika-muted">
-            <span>Menampilkan 1–3 dari 3 data simulasi</span>
-            <div class="flex items-center gap-2">
-                <span class="hover:underline cursor-pointer">Sebelumnya</span>
-                <span class="px-2 py-0.5 rounded font-semibold text-white klinika-primary">1</span>
-                <span class="hover:underline cursor-pointer">Berikutnya</span>
-            </div>
+            <span>Menampilkan {{ count($kesiapanLayanan) }} poli aktif</span>
         </div>
     </div>
 

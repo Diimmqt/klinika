@@ -178,9 +178,12 @@ Route::middleware('auth')->group(function () {
         Route::get('/', [SuperAdminController::class, 'index'])->name('dashboard');
         Route::get('/operasional', [AdminKlinikController::class, 'operasional'])->name('operasional');
         Route::get('/master/jadwal-dokter', [AdminKlinikController::class, 'jadwalDokter'])->name('master.jadwal-dokter');
-        Route::post('/master/jadwal-dokter', [AdminKlinikController::class, 'updateJadwalDokter'])->name('master.jadwal-dokter.update');
-        Route::get('/master/poli', [AdminKlinikController::class, 'masterPoli'])->name('master.poli');
-        Route::post('/master/poli', [AdminKlinikController::class, 'updateMasterPoli'])->name('master.poli.update');
+        Route::get('/master/jadwal-dokter/create', [AdminKlinikController::class, 'createJadwalDokter'])->name('master.jadwal-dokter.create');
+        Route::post('/master/jadwal-dokter', [AdminKlinikController::class, 'storeJadwalDokter'])->name('master.jadwal-dokter.store');
+        Route::get('/master/jadwal-dokter/{schedule}/edit', [AdminKlinikController::class, 'editJadwalDokter'])->whereNumber('schedule')->name('master.jadwal-dokter.edit');
+        Route::put('/master/jadwal-dokter/{schedule}', [AdminKlinikController::class, 'updateJadwalDokter'])->whereNumber('schedule')->name('master.jadwal-dokter.update');
+        Route::patch('/master/jadwal-dokter/{schedule}/toggle-status', [AdminKlinikController::class, 'toggleJadwalDokter'])->whereNumber('schedule')->name('master.jadwal-dokter.toggle');
+        Route::delete('/master/jadwal-dokter/{schedule}', [AdminKlinikController::class, 'destroyJadwalDokter'])->whereNumber('schedule')->name('master.jadwal-dokter.destroy');
         Route::get('users/{user}/deactivate', [UserController::class, 'deactivate'])->name('users.deactivate');
         Route::post('users/{user}/activate', [UserController::class, 'activate'])->name('users.activate');
         Route::resource('users', UserController::class);

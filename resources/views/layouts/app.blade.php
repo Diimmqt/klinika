@@ -90,12 +90,12 @@
                 <span>Dashboard</span>
             </a>
 
-            <a href="{{ route('admin.master.poli') }}"
+            <a href="{{ route('admin.master.jadwal-dokter') }}"
                class="flex items-center gap-2 px-3 py-2.5 rounded-md font-medium text-sm transition-colors {{ request()->routeIs('admin.master.*') ? 'klinika-nav-active' : 'klinika-nav-idle' }}">
                 @if(request()->routeIs('admin.master.*'))
                     <span class="text-sm font-bold leading-none"></span>
                 @endif
-                <span>Master data</span>
+                <span>Jadwal praktik</span>
             </a>
 
             <a href="{{ route('polis.index') }}"

@@ -39,8 +39,9 @@ export function initLandingPage() {
         });
     }
 
-    // 2. Sticky navbar subtle elevation & active section tracking
+    // 2. Sticky navbar elevation, reading progress bar & active section tracking (60fps rAF)
     const navbar = document.getElementById('landing-navbar');
+    const scrollProgress = document.getElementById('landing-scroll-progress');
     const navLinks = Array.from(document.querySelectorAll('[data-nav-link]'));
     const trackedSections = navLinks
         .map((link) => {
@@ -50,16 +51,25 @@ export function initLandingPage() {
         })
         .filter(Boolean);
 
+    let scrollRafPending = false;
     const updateNavbarScrollState = () => {
+        scrollRafPending = false;
+
         if (navbar) {
             const scrolled = window.scrollY > 12;
-            navbar.classList.toggle('shadow-[0_4px_24px_rgba(16,61,64,0.06)]', scrolled);
+            navbar.classList.toggle('shadow-[0_6px_28px_rgba(16,61,64,0.07)]', scrolled);
             navbar.classList.toggle('bg-white/95', scrolled);
             navbar.classList.toggle('bg-white', !scrolled);
         }
 
+        if (scrollProgress) {
+            const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+            const ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+            scrollProgress.style.transform = `scaleX(${ratio.toFixed(4)})`;
+        }
+
         if (trackedSections.length === 0) return;
-        const scrollPosition = window.scrollY + 130;
+        const scrollPosition = window.scrollY + 135;
         let activeEntry = trackedSections[0];
 
         for (const entry of trackedSections) {
@@ -80,7 +90,16 @@ export function initLandingPage() {
         });
     };
 
-    window.addEventListener('scroll', updateNavbarScrollState, { passive: true });
+    window.addEventListener(
+        'scroll',
+        () => {
+            if (!scrollRafPending) {
+                scrollRafPending = true;
+                window.requestAnimationFrame(updateNavbarScrollState);
+            }
+        },
+        { passive: true }
+    );
     updateNavbarScrollState();
 
     // 3. Interactive Dashboard Preview role tabs
@@ -114,6 +133,11 @@ export function initLandingPage() {
         previewPanels.forEach((panel) => {
             const isMatch = panel.dataset.previewPanel === targetKey;
             panel.classList.toggle('hidden', !isMatch);
+            if (isMatch && !prefersReducedMotion) {
+                panel.classList.remove('landing-tab-panel');
+                void panel.offsetWidth;
+                panel.classList.add('landing-tab-panel');
+            }
         });
     };
 
@@ -140,6 +164,7 @@ export function initLandingPage() {
             const targetId = button.getAttribute('aria-controls');
             const panel = targetId ? document.getElementById(targetId) : null;
             const icon = button.querySelector('[data-faq-chevron]');
+            const item = button.closest('[data-faq-item]');
             if (!panel) return;
 
             const isCurrentlyOpen = button.getAttribute('aria-expanded') === 'true';
@@ -150,45 +175,80 @@ export function initLandingPage() {
             if (icon) {
                 icon.classList.toggle('rotate-180', nextOpen);
             }
+            if (item) {
+                item.classList.toggle('bg-[#F3F9F8]/60', nextOpen);
+            }
         });
     });
 
-    // 5. Scroll reveal via IntersectionObserver
+    // 5. Scroll reveal via IntersectionObserver + hover delay cleanup (is-settled)
     const revealNodes = Array.from(document.querySelectorAll('[data-reveal]'));
     if (prefersReducedMotion || !('IntersectionObserver' in window)) {
-        revealNodes.forEach((node) => node.classList.add('is-visible'));
+        revealNodes.forEach((node) => {
+            node.classList.add('is-visible', 'is-settled');
+        });
     } else {
         const observer = new IntersectionObserver(
             (entries, obs) => {
                 entries.forEach((entry) => {
                     if (entry.isIntersecting) {
-                        entry.target.classList.add('is-visible');
-                        obs.unobserve(entry.target);
+                        const target = entry.target;
+                        target.classList.add('is-visible');
+                        const rawDelay = target.style.getPropertyValue('--reveal-delay') || '0ms';
+                        const delayMs = parseInt(rawDelay, 10) || 0;
+                        window.setTimeout(() => {
+                            target.classList.add('is-settled');
+                        }, delayMs + 760);
+                        obs.unobserve(target);
                     }
                 });
             },
-            { threshold: 0.12, rootMargin: '0px 0px -36px 0px' }
+            { threshold: 0.1, rootMargin: '0px 0px -32px 0px' }
         );
 
         revealNodes.forEach((node) => observer.observe(node));
     }
 
-    // 6. Staggered scroll choreography & click-to-preview for role cards
+    // 6. Care journey connecting rail animation
+    const journeyTrack = document.querySelector('[data-journey-track]');
+    if (journeyTrack) {
+        if (prefersReducedMotion || !('IntersectionObserver' in window)) {
+            journeyTrack.classList.add('is-visible');
+        } else {
+            const journeyObserver = new IntersectionObserver(
+                (entries, obs) => {
+                    entries.forEach((entry) => {
+                        if (entry.isIntersecting) {
+                            journeyTrack.classList.add('is-visible');
+                            obs.unobserve(entry.target);
+                        }
+                    });
+                },
+                { threshold: 0.15, rootMargin: '0px 0px -30px 0px' }
+            );
+            journeyObserver.observe(journeyTrack);
+        }
+    }
+
+    // 7. Staggered scroll choreography & click-to-preview for role cards
     const roleGrid = document.querySelector('[data-role-reveal-group]');
     if (roleGrid) {
         if (prefersReducedMotion || !('IntersectionObserver' in window)) {
-            roleGrid.classList.add('is-revealed');
+            roleGrid.classList.add('is-revealed', 'is-settled');
         } else {
             const roleObserver = new IntersectionObserver(
                 (entries, obs) => {
                     entries.forEach((entry) => {
                         if (entry.isIntersecting) {
                             roleGrid.classList.add('is-revealed');
+                            window.setTimeout(() => {
+                                roleGrid.classList.add('is-settled');
+                            }, 1250);
                             obs.unobserve(entry.target);
                         }
                     });
                 },
-                { threshold: 0.15, rootMargin: '0px 0px -40px 0px' }
+                { threshold: 0.14, rootMargin: '0px 0px -36px 0px' }
             );
             roleObserver.observe(roleGrid);
         }
@@ -202,7 +262,7 @@ export function initLandingPage() {
                         behavior: prefersReducedMotion ? 'auto' : 'smooth',
                     });
                 } else {
-                    document.getElementById('alur-pelayanan')?.scrollIntoView({
+                    document.getElementById('alur-layanan')?.scrollIntoView({
                         behavior: prefersReducedMotion ? 'auto' : 'smooth',
                     });
                 }

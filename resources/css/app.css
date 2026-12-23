@@ -22,112 +22,318 @@
     --color-klinika-muted: #627680;
 }
 
+:root {
+    --ease-klinika: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 html {
     scroll-behavior: smooth;
 }
 
-@media (prefers-reduced-motion: reduce) {
-    html {
-        scroll-behavior: auto;
+/* ── Hero Staggered Entrance ──────────────────────────────────── */
+@keyframes klinikaHeroRise {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 22px, 0);
     }
-
-    [data-reveal] {
-        opacity: 1 !important;
-        transform: none !important;
-        transition: none !important;
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0);
     }
 }
 
-/* Landing page lightweight reveal transitions */
+@keyframes klinikaHeroMockup {
+    from {
+        opacity: 0;
+        transform: translate3d(0, 32px, 0) scale(0.975);
+    }
+    to {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+    }
+}
+
+.hero-enter {
+    opacity: 0;
+    animation: klinikaHeroRise 720ms var(--ease-klinika) forwards;
+    animation-delay: var(--hero-delay, 0ms);
+    will-change: opacity, transform;
+}
+
+.hero-enter-1 { --hero-delay: 40ms; }
+.hero-enter-2 { --hero-delay: 120ms; }
+.hero-enter-3 { --hero-delay: 200ms; }
+.hero-enter-4 { --hero-delay: 280ms; }
+.hero-enter-5 {
+    opacity: 0;
+    animation: klinikaHeroMockup 880ms var(--ease-klinika) 360ms forwards;
+    will-change: opacity, transform;
+}
+
+/* ── Ambient Floating Badges & Subtle Pulse ───────────────────── */
+@keyframes klinikaFloatSlow {
+    0%, 100% {
+        transform: translate3d(0, 0, 0);
+    }
+    50% {
+        transform: translate3d(0, -7px, 0);
+    }
+}
+
+@keyframes klinikaPulseRing {
+    0% {
+        transform: scale(1);
+        opacity: 0.7;
+    }
+    70%, 100% {
+        transform: scale(2.1);
+        opacity: 0;
+    }
+}
+
+.klinika-float-slow {
+    animation: klinikaFloatSlow 6s ease-in-out infinite;
+    will-change: transform;
+}
+
+.klinika-float-delayed {
+    animation: klinikaFloatSlow 7s ease-in-out 1.4s infinite;
+    will-change: transform;
+}
+
+.klinika-pulse-dot {
+    position: relative;
+}
+
+.klinika-pulse-dot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background-color: #087F83;
+    animation: klinikaPulseRing 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* ── Directional Scroll Reveal (Zero Hover Lag after Settle) ──── */
 [data-reveal] {
     opacity: 0;
-    transform: translateY(18px);
-    transition: opacity 550ms cubic-bezier(0.22, 1, 0.36, 1), transform 550ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform: translate3d(0, 26px, 0);
+    transition:
+        opacity 680ms var(--ease-klinika) var(--reveal-delay, 0ms),
+        transform 720ms var(--ease-klinika) var(--reveal-delay, 0ms);
     will-change: opacity, transform;
+}
+
+[data-reveal='left'] {
+    transform: translate3d(-26px, 0, 0);
+}
+
+[data-reveal='right'] {
+    transform: translate3d(26px, 0, 0);
+}
+
+[data-reveal='scale'] {
+    transform: translate3d(0, 22px, 0) scale(0.965);
 }
 
 [data-reveal].is-visible {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0) scale(1);
 }
 
-/* Accessible accordion smooth panel */
+[data-reveal].is-settled {
+    transition-delay: 0ms !important;
+    will-change: auto;
+}
+
+/* ── Tactile Card & Button Lift ───────────────────────────────── */
+.klinika-card-lift {
+    transition:
+        opacity 680ms var(--ease-klinika) var(--reveal-delay, 0ms),
+        transform 360ms var(--ease-klinika),
+        box-shadow 360ms var(--ease-klinika),
+        border-color 240ms ease,
+        background-color 240ms ease;
+}
+
+.klinika-card-lift.is-visible:hover,
+.klinika-card-lift:not([data-reveal]):hover {
+    transform: translate3d(0, -5px, 0);
+}
+
+.klinika-btn-primary {
+    position: relative;
+    overflow: hidden;
+    transition: transform 220ms var(--ease-klinika), background-color 220ms ease, box-shadow 260ms ease;
+}
+
+.klinika-btn-primary::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
+    transition: transform 650ms var(--ease-klinika);
+    pointer-events: none;
+}
+
+.klinika-btn-primary:hover::after {
+    transform: translateX(100%);
+}
+
+/* ── Care Journey Animated Rail & Preview Bars ────────────────── */
+.journey-rail-fill {
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 1100ms var(--ease-klinika) 180ms;
+}
+
+[data-journey-track].is-visible .journey-rail-fill {
+    transform: scaleX(1);
+}
+
+@keyframes klinikaBarGrow {
+    from {
+        transform: scaleY(0);
+    }
+    to {
+        transform: scaleY(1);
+    }
+}
+
+.landing-tab-panel:not(.hidden) .preview-bar-fill {
+    transform-origin: bottom;
+    animation: klinikaBarGrow 640ms var(--ease-klinika) both;
+}
+
+/* ── SATUSEHAT Connector Flow ─────────────────────────────────── */
+@keyframes klinikaFlowDown {
+    0% {
+        transform: translateY(-2px);
+        opacity: 0.4;
+    }
+    50% {
+        transform: translateY(3px);
+        opacity: 1;
+    }
+    100% {
+        transform: translateY(-2px);
+        opacity: 0.4;
+    }
+}
+
+.satusehat-flow-line {
+    animation: klinikaFlowDown 2.4s ease-in-out infinite;
+}
+
+/* ── Accessible Accordion Smooth Panel ────────────────────────── */
 .landing-accordion-panel {
     display: grid;
     grid-template-rows: 0fr;
-    transition: grid-template-rows 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity: 0.4;
+    transition:
+        grid-template-rows 320ms var(--ease-klinika),
+        opacity 260ms ease;
 }
 
 .landing-accordion-panel[data-open='true'] {
     grid-template-rows: 1fr;
+    opacity: 1;
 }
 
 .landing-accordion-panel > div {
     overflow: hidden;
 }
 
-/* Dashboard preview tab panel fade */
+/* ── Dashboard Preview Tab Panel Fade ─────────────────────────── */
 @keyframes klinikaTabFade {
     from {
         opacity: 0;
-        transform: translateY(6px);
+        transform: translate3d(0, 10px, 0);
     }
     to {
         opacity: 1;
-        transform: translateY(0);
+        transform: translate3d(0, 0, 0);
     }
 }
 
 .landing-tab-panel:not(.hidden) {
-    animation: klinikaTabFade 240ms cubic-bezier(0.22, 1, 0.36, 1);
+    animation: klinikaTabFade 320ms var(--ease-klinika);
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .landing-tab-panel:not(.hidden) {
-        animation: none;
-    }
-
-    .role-card-reveal,
-    .role-card-photo {
-        opacity: 1 !important;
-        transition: none !important;
-        transform: none !important;
-    }
-}
-
-/* Staggered scroll choreography for role cards */
+/* ── Staggered Scroll Choreography for Role Cards ─────────────── */
 .role-card-reveal {
     opacity: 0;
-    transform: translateY(32px) scale(0.94);
+    transform: translate3d(0, 32px, 0) scale(0.95);
     transition:
-        opacity 600ms cubic-bezier(0.22, 1, 0.36, 1) var(--role-delay, 0ms),
-        transform 640ms cubic-bezier(0.22, 1, 0.36, 1) var(--role-delay, 0ms),
-        border-color 220ms ease,
-        box-shadow 260ms ease;
+        opacity 640ms var(--ease-klinika) var(--role-delay, 0ms),
+        transform 680ms var(--ease-klinika) var(--role-delay, 0ms),
+        border-color 240ms ease,
+        box-shadow 300ms var(--ease-klinika);
     will-change: opacity, transform;
 }
 
 .role-cards-grid.is-revealed .role-card-reveal {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
+}
+
+.role-cards-grid.is-settled .role-card-reveal {
+    transition:
+        transform 320ms var(--ease-klinika),
+        border-color 240ms ease,
+        box-shadow 300ms var(--ease-klinika);
+    transition-delay: 0ms;
+    will-change: auto;
 }
 
 .role-cards-grid.is-revealed .role-card-reveal:hover {
-    transform: translateY(-6px) scale(1);
-    transition-delay: 0ms;
+    transform: translate3d(0, -6px, 0) scale(1);
 }
 
 .role-card-photo {
-    transform: scale(1.09);
-    transition: transform 760ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--role-delay, 0ms) + 80ms);
+    transform: scale(1.08);
+    transition: transform 820ms var(--ease-klinika) calc(var(--role-delay, 0ms) + 80ms);
 }
 
 .role-cards-grid.is-revealed .role-card-photo {
     transform: scale(1);
 }
 
+.role-cards-grid.is-settled .role-card-photo {
+    transition: transform 380ms var(--ease-klinika);
+    transition-delay: 0ms;
+}
+
 .role-cards-grid.is-revealed .role-card-reveal:hover .role-card-photo {
     transform: scale(1.05);
-    transition-delay: 0ms;
-    transition-duration: 320ms;
+}
+
+/* ── Reduced Motion Safety ────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
+    .hero-enter,
+    .hero-enter-5,
+    .klinika-float-slow,
+    .klinika-float-delayed,
+    .klinika-pulse-dot::after,
+    .satusehat-flow-line,
+    .landing-tab-panel:not(.hidden),
+    .landing-tab-panel:not(.hidden) .preview-bar-fill {
+        opacity: 1 !important;
+        transform: none !important;
+        animation: none !important;
+    }
+
+    [data-reveal],
+    .role-card-reveal,
+    .role-card-photo,
+    .journey-rail-fill {
+        opacity: 1 !important;
+        transform: none !important;
+        transition: none !important;
+    }
 }

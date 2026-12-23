@@ -24,7 +24,7 @@
                         $isFirst = $index === 0;
                         $panelId = 'faq-panel-' . $index;
                     @endphp
-                    <div class="py-1">
+                    <div data-faq-item class="py-1 px-3 -mx-3 rounded-lg transition-colors duration-200 {{ $isFirst ? 'bg-[#F3F9F8]/60' : '' }}">
                         <h3>
                             <button type="button"
                                     data-faq-trigger

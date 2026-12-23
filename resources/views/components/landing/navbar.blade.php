@@ -137,4 +137,9 @@
             @endauth
         </div>
     </div>
+
+    {{-- Scroll progress bar --}}
+    <div class="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-transparent overflow-hidden" aria-hidden="true">
+        <div id="landing-scroll-progress" class="h-full w-full bg-[#087F83] origin-left scale-x-0"></div>
+    </div>
 </header>

@@ -52,6 +52,17 @@
                 </button>
                 <button type="button"
                         role="tab"
+                        id="tab-perawat"
+                        aria-selected="false"
+                        aria-controls="panel-perawat"
+                        tabindex="-1"
+                        data-preview-tab="perawat"
+                        data-browser-title="Klinika  /  Pemeriksaan awal perawat"
+                        class="px-4 py-2.5 rounded-lg border text-sm font-semibold transition-all cursor-pointer bg-white text-[#182B35] border-[#DDE8E8] hover:border-[#087F83]/45 hover:bg-[#F3F9F8] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#087F83] focus-visible:ring-offset-2">
+                    Pemeriksaan Perawat
+                </button>
+                <button type="button"
+                        role="tab"
                         id="tab-apoteker"
                         aria-selected="false"
                         aria-controls="panel-apoteker"
@@ -223,6 +234,47 @@
                     </div>
                 </div>
 
+                {{-- TAB 2B: PERAWAT (mirrors nurse/index.blade.php) --}}
+                <div id="panel-perawat" role="tabpanel" aria-labelledby="tab-perawat" data-preview-panel="perawat" class="landing-tab-panel hidden bg-[#F4F7F8] p-4 sm:p-6 lg:p-7 space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <div>
+                            <p class="text-[11px] text-[#627680]">Beranda / Pemeriksaan awal perawat</p>
+                            <h3 class="text-lg font-bold text-[#182B35] mt-0.5">Triase &amp; Tanda Vital Pasien</h3>
+                            <p class="text-xs text-[#627680]">Pencatatan tekanan darah, suhu, nadi, respirasi, SpO2, dan riwayat alergi sebelum masuk dokter</p>
+                        </div>
+                        <span class="self-start sm:self-auto px-3.5 py-2 rounded-lg bg-[#087F83] text-white text-xs font-semibold">
+                            Buka antrean triase
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+                        <div class="bg-white border border-[#DFE7EA] rounded-lg p-4">
+                            <p class="text-xs text-[#627680] font-medium">Menunggu triase</p>
+                            <p class="text-2xl font-bold text-[#182B35] mt-1">3</p>
+                            <p class="text-[11px] text-[#627680] mt-1">Pasien baru terdaftar</p>
+                        </div>
+                        <div class="bg-white border border-[#DFE7EA] rounded-lg p-4">
+                            <p class="text-xs text-[#627680] font-medium">Siap ke dokter</p>
+                            <p class="text-2xl font-bold text-[#087F83] mt-1">5</p>
+                            <p class="text-[11px] text-[#627680] mt-1">TTV sudah tervalidasi</p>
+                        </div>
+                        <div class="bg-white border border-[#DFE7EA] rounded-lg p-4">
+                            <p class="text-xs text-[#627680] font-medium">Tekanan darah</p>
+                            <p class="text-2xl font-bold text-[#182B35] mt-1">118/76</p>
+                            <p class="text-[11px] text-[#627680] mt-1">mmHg • Tersinkron FHIR</p>
+                        </div>
+                        <div class="bg-white border border-[#DFE7EA] rounded-lg p-4">
+                            <p class="text-xs text-[#627680] font-medium">Saturasi &amp; Suhu</p>
+                            <p class="text-2xl font-bold text-[#182B35] mt-1">98% / 37.2°</p>
+                            <p class="text-[11px] text-[#627680] mt-1">SpO2 &amp; Celsius tercatat</p>
+                        </div>
+                    </div>
+
+                    <div class="rounded-lg border border-[#C1ECEC] bg-[#E6F7F7] p-3.5 text-xs text-[#087F83]">
+                        <strong>Terhubung langsung ke ruang dokter:</strong> Begitu pemeriksaan awal difinalisasi perawat, tanda vital dan catatan alergi otomatis tampil pada layar RME dokter.
+                    </div>
+                </div>
+
                 {{-- TAB 3: APOTEKER (mirrors apoteker/index.blade.php) --}}
                 <div id="panel-apoteker" role="tabpanel" aria-labelledby="tab-apoteker" data-preview-panel="apoteker" class="landing-tab-panel hidden bg-[#F4F7F8] p-4 sm:p-6 lg:p-7 space-y-5">
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -334,7 +386,7 @@
                                 ] as $bar)
                                     <div class="flex-1 flex flex-col items-center h-full justify-end">
                                         <span class="text-[10px] font-medium text-[#627680] mb-1">{{ $bar['val'] }}</span>
-                                        <div class="w-full max-w-[38px] rounded-t-sm {{ $bar['active'] ? 'bg-[#087F83]' : 'bg-[#BCDCD8]' }}" style="height: {{ $bar['pct'] }};"></div>
+                                        <div class="preview-bar-fill w-full max-w-[38px] rounded-t-sm {{ $bar['active'] ? 'bg-[#087F83]' : 'bg-[#BCDCD8]' }}" style="height: {{ $bar['pct'] }}; animation-delay: {{ $loop->index * 55 }}ms;"></div>
                                         <span class="text-[10px] text-[#627680] mt-1.5">{{ $bar['label'] }}</span>
                                     </div>
                                 @endforeach
@@ -373,7 +425,7 @@
 
         {{-- Part B: Exact Figma 351:8 Role-Based Workspace Split --}}
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center pt-4">
-            <div data-reveal class="lg:col-span-5">
+            <div data-reveal="left" class="lg:col-span-5">
                 <p class="text-xs font-semibold tracking-[0.08em] uppercase text-[#087F83]">
                     Ruang Kerja Sesuai Peran
                 </p>
@@ -396,7 +448,7 @@
                 </div>
             </div>
 
-            <div data-reveal class="lg:col-span-7">
+            <div data-reveal="right" class="lg:col-span-7">
                 <div class="bg-[#F0F7F6] rounded-[18px] p-4 sm:p-6">
                     <div class="bg-white border border-[#DDE8E8] rounded-[10px] overflow-hidden">
                         <div class="px-5 py-4 border-b border-[#DDE8E8]">
@@ -406,7 +458,7 @@
 
                         <div class="divide-y divide-[#EEF3F3]">
                             @foreach ($workspaceMatrix as $item)
-                                <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+                                <div class="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4 hover:bg-[#F3F9F8]/60 transition-colors">
                                     <div class="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 min-w-0">
                                         <span class="text-[13px] font-semibold text-[#182B35] sm:w-36 shrink-0">{{ $item['role'] }}</span>
                                         <span class="text-[13px] text-[#627680]">{{ $item['scope'] }}</span>

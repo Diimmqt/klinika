@@ -37,13 +37,19 @@
                         <div class="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-white via-white/35 to-transparent pointer-events-none"></div>
                     </div>
 
-                    <div class="flex-1 px-3.5 pt-2 pb-3.5 bg-white">
-                        <p class="text-sm font-bold text-[#182B35] group-hover:text-[#087F83] transition-colors leading-snug">
-                            {{ $role['label'] }}
-                        </p>
-                        <p class="mt-1 text-[11px] leading-relaxed text-[#627680]">
-                            {{ $role['summary'] }}
-                        </p>
+                    <div class="flex-1 flex flex-col justify-between px-3.5 pt-2 pb-3.5 bg-white">
+                        <div>
+                            <p class="text-sm font-bold text-[#182B35] group-hover:text-[#087F83] transition-colors leading-snug">
+                                {{ $role['label'] }}
+                            </p>
+                            <p class="mt-1 text-[11px] leading-relaxed text-[#627680]">
+                                {{ $role['summary'] }}
+                            </p>
+                        </div>
+                        <span class="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#087F83] opacity-75 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all duration-200">
+                            <span>Lihat simulasi</span>
+                            <span aria-hidden="true">&rarr;</span>
+                        </span>
                     </div>
                 </button>
             @endforeach

@@ -14,10 +14,21 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class AdminKlinikController extends Controller
 {
+    public const DAYS = [
+        1 => 'Senin',
+        2 => 'Selasa',
+        3 => 'Rabu',
+        4 => 'Kamis',
+        5 => 'Jumat',
+        6 => 'Sabtu',
+        7 => 'Minggu',
+    ];
     /**
      * Dashboard Operasional Klinik Sehat Sentosa
      */
@@ -112,13 +123,28 @@ class AdminKlinikController extends Controller
             ->groupBy('poli_id')
             ->pluck('total', 'poli_id');
 
-        $kesiapanLayanan = $polis->map(function (Poli $poli) use ($todayPoliCounts) {
+        $schedulesByPoli = $polis->isNotEmpty()
+            ? DB::table('schedules')
+                ->whereIn('poli_id', $polis->pluck('id'))
+                ->where('is_active', true)
+                ->orderBy('start_time')
+                ->get()
+                ->groupBy('poli_id')
+            : collect();
+
+        $kesiapanLayanan = $polis->map(function (Poli $poli) use ($todayPoliCounts, $schedulesByPoli) {
             $doctorNames = $poli->practitioners->pluck('name')->implode(', ');
+            $poliSchedules = $schedulesByPoli->get($poli->id, collect());
+            $jamPraktik = $poliSchedules->isNotEmpty()
+                ? str_replace(':', '.', substr((string) $poliSchedules->min('start_time'), 0, 5))
+                    . '–'
+                    . str_replace(':', '.', substr((string) $poliSchedules->max('end_time'), 0, 5))
+                : 'Belum dijadwalkan';
 
             return [
                 'poli'            => $poli->name,
                 'dokter_bertugas' => $doctorNames !== '' ? $doctorNames : 'Belum ada dokter',
-                'jam_praktik'     => '08.00–16.00',
+                'jam_praktik'     => $jamPraktik,
                 'kunjungan'       => (int) ($todayPoliCounts[$poli->id] ?? 0),
                 'status'          => $poli->is_active ? 'Aktif' : 'Nonaktif',
             ];
@@ -128,183 +154,290 @@ class AdminKlinikController extends Controller
     }
 
     /**
-     * Jadwal Dokter - Master data
+     * Jadwal Praktik - CRUD terhubung ke tabel schedules per klinik.
      */
     public function jadwalDokter(Request $request): View
     {
         abort_unless(auth()->user()?->hasAnyRole(['admin_klinik', 'super_admin']), 403);
 
-        $search = $request->input('search');
-        $selectedPoli = $request->input('poli');
-        $selectedDate = $request->input('date', '6 Oktober 2026');
-        $editId = $request->input('edit_id', 1);
+        $clinicCode = User::activeClinicCode();
+        Practitioner::syncMissingUsersForClinic($clinicCode);
 
-        $jadwalList = [
-            [
-                'id'          => 1,
-                'dokter'      => 'dr. Andi Prasetyo',
-                'poli'        => 'Poli Umum',
-                'hari_jam'    => 'Selasa • 08.00–12.00',
-                'ruang'       => '01',
-                'terdaftar'   => '32 / 40',
-                'status'      => 'Aktif',
-                'mulai'       => '08.00',
-                'selesai'     => '12.00',
-                'kuota'       => 40,
-                'periode'     => '1 Oktober–31 Desember 2026',
-            ],
-            [
-                'id'          => 2,
-                'dokter'      => 'dr. Laila Nuraini, Sp.A',
-                'poli'        => 'Poli Anak',
-                'hari_jam'    => 'Selasa • 08.00–13.00',
-                'ruang'       => '02',
-                'terdaftar'   => '20 / 30',
-                'status'      => 'Aktif',
-                'mulai'       => '08.00',
-                'selesai'     => '13.00',
-                'kuota'       => 30,
-                'periode'     => '1 Oktober–31 Desember 2026',
-            ],
-            [
-                'id'          => 3,
-                'dokter'      => 'drg. Nabila Sari',
-                'poli'        => 'Poli Gigi',
-                'hari_jam'    => 'Selasa • 09.00–12.00',
-                'ruang'       => '03',
-                'terdaftar'   => '12 / 20',
-                'status'      => 'Aktif',
-                'mulai'       => '09.00',
-                'selesai'     => '12.00',
-                'kuota'       => 20,
-                'periode'     => '1 Oktober–31 Desember 2026',
-            ],
+        $search = trim((string) $request->input('search', ''));
+        $selectedPoliId = $request->filled('poli_id') ? (int) $request->input('poli_id') : null;
+        $selectedDay = $request->filled('day_of_week') ? (int) $request->input('day_of_week') : null;
+        $selectedStatus = (string) $request->input('status', '');
+
+        $baseQuery = DB::table('schedules')
+            ->join('practitioners', 'schedules.practitioner_id', '=', 'practitioners.id')
+            ->join('polis', 'schedules.poli_id', '=', 'polis.id')
+            ->where('practitioners.klinik_id', $clinicCode)
+            ->where('polis.klinik_id', $clinicCode);
+
+        $todayDayNumber = (int) now()->dayOfWeekIso;
+
+        $stats = [
+            'total' => (clone $baseQuery)->count(),
+            'aktif' => (clone $baseQuery)->where('schedules.is_active', true)->count(),
+            'hari_ini' => (clone $baseQuery)
+                ->where('schedules.is_active', true)
+                ->where('schedules.day_of_week', $todayDayNumber)
+                ->count(),
         ];
 
-        // Filter if search applied
-        if ($search) {
-            $jadwalList = array_values(array_filter($jadwalList, fn ($item) =>
-                stripos($item['dokter'], $search) !== false || stripos($item['poli'], $search) !== false
-            ));
-        }
+        $schedules = (clone $baseQuery)
+            ->select([
+                'schedules.id',
+                'schedules.practitioner_id',
+                'schedules.poli_id',
+                'schedules.day_of_week',
+                'schedules.start_time',
+                'schedules.end_time',
+                'schedules.quota',
+                'schedules.is_active',
+                'practitioners.name as practitioner_name',
+                'practitioners.practitioner_type',
+                'polis.name as poli_name',
+                'polis.code as poli_code',
+            ])
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($sub) use ($search) {
+                    $sub->where('practitioners.name', 'like', "%{$search}%")
+                        ->orWhere('polis.name', 'like', "%{$search}%");
+                });
+            })
+            ->when($selectedPoliId, fn ($q) => $q->where('schedules.poli_id', $selectedPoliId))
+            ->when($selectedDay, fn ($q) => $q->where('schedules.day_of_week', $selectedDay))
+            ->when($selectedStatus === 'aktif', fn ($q) => $q->where('schedules.is_active', true))
+            ->when($selectedStatus === 'nonaktif', fn ($q) => $q->where('schedules.is_active', false))
+            ->orderBy('schedules.day_of_week')
+            ->orderBy('schedules.start_time')
+            ->orderBy('practitioners.name')
+            ->get();
 
-        // Active edit item
-        $editItem = collect($jadwalList)->firstWhere('id', (int) $editId) ?? $jadwalList[0] ?? [
-            'id'       => 1,
-            'dokter'   => 'dr. Andi Prasetyo',
-            'poli'     => 'Poli Umum',
-            'hari'     => 'Selasa',
-            'mulai'    => '08.00',
-            'selesai'  => '12.00',
-            'kuota'    => 40,
-            'ruang'    => '01',
-            'periode'  => '1 Oktober–31 Desember 2026',
-        ];
-        $editItem['hari'] = $editItem['hari'] ?? 'Selasa';
+        $polis = Poli::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get();
 
-        return view('admin.master.jadwal', compact('jadwalList', 'editItem', 'search', 'selectedPoli', 'selectedDate'));
+        $hasPractitioners = Practitioner::query()
+            ->where('is_active', true)
+            ->exists();
+
+        $days = self::DAYS;
+
+        return view('admin.master.jadwal', compact(
+            'schedules',
+            'stats',
+            'polis',
+            'hasPractitioners',
+            'days',
+            'search',
+            'selectedPoliId',
+            'selectedDay',
+            'selectedStatus',
+            'todayDayNumber'
+        ));
     }
 
     /**
-     * Simpan / perbarui jadwal dokter
+     * Halaman form tambah jadwal praktik.
      */
-    public function updateJadwalDokter(Request $request): RedirectResponse
+    public function createJadwalDokter(): View
     {
         abort_unless(auth()->user()?->hasAnyRole(['admin_klinik', 'super_admin']), 403);
 
-        $request->validate([
-            'dokter'   => 'required|string',
-            'poli'     => 'required|string',
-            'hari'     => 'required|string',
-            'mulai'    => 'required|string',
-            'selesai'  => 'required|string',
-            'kuota'    => 'required|numeric|min:1',
-            'ruang'    => 'required|string',
+        Practitioner::syncMissingUsersForClinic(User::activeClinicCode());
+
+        $polis = Poli::query()->where('is_active', true)->orderBy('name')->get();
+        $practitioners = Practitioner::query()
+            ->where('is_active', true)
+            ->orderByRaw("CASE WHEN practitioner_type = 'dokter' THEN 0 ELSE 1 END")
+            ->orderBy('name')
+            ->get();
+        $days = self::DAYS;
+        $editItem = null;
+
+        return view('admin.master.jadwal-form', compact('polis', 'practitioners', 'days', 'editItem'));
+    }
+
+    /**
+     * Halaman form edit jadwal praktik.
+     */
+    public function editJadwalDokter(int $schedule): View
+    {
+        abort_unless(auth()->user()?->hasAnyRole(['admin_klinik', 'super_admin']), 403);
+
+        $clinicCode = User::activeClinicCode();
+        $editItem = $this->findClinicSchedule($schedule, $clinicCode);
+        $editItem->practitioner_name = Practitioner::find($editItem->practitioner_id)?->name ?? '';
+
+        $polis = Poli::query()->where('is_active', true)->orderBy('name')->get();
+        $practitioners = Practitioner::query()
+            ->where('is_active', true)
+            ->orderByRaw("CASE WHEN practitioner_type = 'dokter' THEN 0 ELSE 1 END")
+            ->orderBy('name')
+            ->get();
+        $days = self::DAYS;
+
+        return view('admin.master.jadwal-form', compact('polis', 'practitioners', 'days', 'editItem'));
+    }
+
+    /**
+     * Tambah jadwal praktik baru.
+     */
+    public function storeJadwalDokter(Request $request): RedirectResponse
+    {
+        abort_unless(auth()->user()?->hasAnyRole(['admin_klinik', 'super_admin']), 403);
+
+        $clinicCode = User::activeClinicCode();
+        $validated = $this->validateSchedulePayload($request, $clinicCode);
+        $now = now();
+
+        DB::table('schedules')->insert([
+            'practitioner_id' => (int) $validated['practitioner_id'],
+            'poli_id' => (int) $validated['poli_id'],
+            'day_of_week' => (int) $validated['day_of_week'],
+            'start_time' => $validated['start_time'] . ':00',
+            'end_time' => $validated['end_time'] . ':00',
+            'quota' => $validated['quota'] !== null ? (int) $validated['quota'] : null,
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+            'created_at' => $now,
+            'updated_at' => $now,
         ]);
 
         return redirect()
             ->route('admin.master.jadwal-dokter')
-            ->with('success', 'Jadwal dokter ' . $request->input('dokter') . ' berhasil disimpan.');
+            ->with('success', 'Jadwal praktik berhasil ditambahkan.');
     }
 
     /**
-     * Master Poli
+     * Perbarui jadwal praktik yang ada.
      */
-    public function masterPoli(Request $request): View
+    public function updateJadwalDokter(Request $request, int $schedule): RedirectResponse
     {
         abort_unless(auth()->user()?->hasAnyRole(['admin_klinik', 'super_admin']), 403);
 
-        $search = $request->input('search');
-        $status = $request->input('status');
-        $clinic = $request->input('clinic', 'Klinik KSS-01');
-        $editId = $request->input('edit_id', 1);
+        $clinicCode = User::activeClinicCode();
+        $this->findClinicSchedule($schedule, $clinicCode);
+        $validated = $this->validateSchedulePayload($request, $clinicCode, $schedule);
 
-        $poliList = [
-            [
-                'id'         => 1,
-                'code'       => 'POL-01',
-                'name'       => 'Poli Umum',
-                'location'   => 'Ruang 01',
-                'prefix'     => 'A',
-                'quota'      => 40,
-                'status'     => 'Aktif',
-            ],
-            [
-                'id'         => 2,
-                'code'       => 'POL-02',
-                'name'       => 'Poli Anak',
-                'location'   => 'Ruang 02',
-                'prefix'     => 'B',
-                'quota'      => 30,
-                'status'     => 'Aktif',
-            ],
-            [
-                'id'         => 3,
-                'code'       => 'POL-03',
-                'name'       => 'Poli Gigi',
-                'location'   => 'Ruang 03',
-                'prefix'     => 'C',
-                'quota'      => 20,
-                'status'     => 'Aktif',
-            ],
-        ];
-
-        if ($search) {
-            $poliList = array_values(array_filter($poliList, fn ($item) =>
-                stripos($item['name'], $search) !== false || stripos($item['code'], $search) !== false
-            ));
-        }
-
-        $editItem = collect($poliList)->firstWhere('id', (int) $editId) ?? $poliList[0] ?? [
-            'id'       => 1,
-            'code'     => 'POL-01',
-            'name'     => 'Poli Umum',
-            'location' => 'Ruang 01',
-            'prefix'   => 'A',
-            'quota'    => 40,
-            'status'   => 'Aktif',
-        ];
-
-        return view('admin.master.poli', compact('poliList', 'editItem', 'search', 'status', 'clinic'));
-    }
-
-    /**
-     * Simpan / perbarui data poli
-     */
-    public function updateMasterPoli(Request $request): RedirectResponse
-    {
-        abort_unless(auth()->user()?->hasAnyRole(['admin_klinik', 'super_admin']), 403);
-
-        $request->validate([
-            'name'     => 'required|string',
-            'location' => 'required|string',
-            'prefix'   => 'required|string|max:5',
-            'quota'    => 'required|numeric|min:1',
-            'status'   => 'required|string',
-        ]);
+        DB::table('schedules')
+            ->where('id', $schedule)
+            ->update([
+                'practitioner_id' => (int) $validated['practitioner_id'],
+                'poli_id' => (int) $validated['poli_id'],
+                'day_of_week' => (int) $validated['day_of_week'],
+                'start_time' => $validated['start_time'] . ':00',
+                'end_time' => $validated['end_time'] . ':00',
+                'quota' => $validated['quota'] !== null ? (int) $validated['quota'] : null,
+                'is_active' => $request->boolean('is_active'),
+                'updated_at' => now(),
+            ]);
 
         return redirect()
-            ->route('admin.master.poli')
-            ->with('success', 'Data master poli ' . $request->input('name') . ' berhasil diperbarui.');
+            ->route('admin.master.jadwal-dokter')
+            ->with('success', 'Jadwal praktik berhasil diperbarui.');
+    }
+
+    /**
+     * Ubah status aktif/nonaktif jadwal praktik.
+     */
+    public function toggleJadwalDokter(int $schedule): RedirectResponse
+    {
+        abort_unless(auth()->user()?->hasAnyRole(['admin_klinik', 'super_admin']), 403);
+
+        $clinicCode = User::activeClinicCode();
+        $row = $this->findClinicSchedule($schedule, $clinicCode);
+        $nextActive = ! (bool) $row->is_active;
+
+        DB::table('schedules')
+            ->where('id', $schedule)
+            ->update([
+                'is_active' => $nextActive,
+                'updated_at' => now(),
+            ]);
+
+        return redirect()
+            ->route('admin.master.jadwal-dokter')
+            ->with('success', 'Status jadwal praktik berhasil diubah menjadi ' . ($nextActive ? 'Aktif' : 'Nonaktif') . '.');
+    }
+
+    /**
+     * Hapus jadwal praktik.
+     */
+    public function destroyJadwalDokter(int $schedule): RedirectResponse
+    {
+        abort_unless(auth()->user()?->hasAnyRole(['admin_klinik', 'super_admin']), 403);
+
+        $clinicCode = User::activeClinicCode();
+        $this->findClinicSchedule($schedule, $clinicCode);
+
+        DB::table('schedules')->where('id', $schedule)->delete();
+
+        return redirect()
+            ->route('admin.master.jadwal-dokter')
+            ->with('success', 'Jadwal praktik berhasil dihapus.');
+    }
+
+    private function findClinicSchedule(int $scheduleId, string $clinicCode): object
+    {
+        $schedule = DB::table('schedules')
+            ->join('practitioners', 'schedules.practitioner_id', '=', 'practitioners.id')
+            ->join('polis', 'schedules.poli_id', '=', 'polis.id')
+            ->where('schedules.id', $scheduleId)
+            ->where('practitioners.klinik_id', $clinicCode)
+            ->where('polis.klinik_id', $clinicCode)
+            ->select('schedules.*')
+            ->first();
+
+        abort_if(! $schedule, 404);
+
+        return $schedule;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function validateSchedulePayload(Request $request, string $clinicCode, ?int $ignoreId = null): array
+    {
+        $validated = $request->validate([
+            'practitioner_id' => [
+                'required',
+                'integer',
+                Rule::exists('practitioners', 'id')->where('klinik_id', $clinicCode),
+            ],
+            'poli_id' => [
+                'required',
+                'integer',
+                Rule::exists('polis', 'id')->where('klinik_id', $clinicCode),
+            ],
+            'day_of_week' => ['required', 'integer', 'between:1,7'],
+            'start_time' => ['required', 'date_format:H:i'],
+            'end_time' => ['required', 'date_format:H:i', 'after:start_time'],
+            'quota' => ['nullable', 'integer', 'min:1', 'max:500'],
+            'is_active' => ['nullable', 'boolean'],
+        ], [
+            'practitioner_id.exists' => 'Tenaga kesehatan tidak ditemukan pada klinik ini.',
+            'poli_id.exists' => 'Poli tidak ditemukan pada klinik ini.',
+            'end_time.after' => 'Jam selesai harus lebih akhir dari jam mulai.',
+        ]);
+
+        $duplicate = DB::table('schedules')
+            ->where('practitioner_id', (int) $validated['practitioner_id'])
+            ->where('poli_id', (int) $validated['poli_id'])
+            ->where('day_of_week', (int) $validated['day_of_week'])
+            ->where('start_time', $validated['start_time'] . ':00')
+            ->where('end_time', $validated['end_time'] . ':00')
+            ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
+            ->exists();
+
+        if ($duplicate) {
+            throw ValidationException::withMessages([
+                'start_time' => 'Jadwal praktik yang sama sudah terdaftar.',
+            ]);
+        }
+
+        return $validated;
     }
 }

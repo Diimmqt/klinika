@@ -23,7 +23,11 @@ class LandingPageTest extends TestCase
         $response->assertSee('Fitur Unggulan');
         $response->assertSee('Alur Pelayanan');
         $response->assertSee('Preview Dashboard');
+        $response->assertSee('Pemeriksaan Perawat');
+        $response->assertSee('panel-perawat');
         $response->assertSee('Integrasi SATUSEHAT');
+        $response->assertSee('HL7 FHIR R4');
+        $response->assertSee('Multi-Klinik');
         $response->assertSee('Tentang Kami');
         $response->assertSee('Pertanyaan Umum');
         $response->assertSee('Kontak');
